@@ -23,7 +23,7 @@ api.interceptors.response.use(
     const url = err.config?.url || "";
     if (status === 401 && !AUTH_ROUTES.test(url) && localStorage.getItem("token")) {
       localStorage.removeItem("token");
-      window.dispatchEvent(new Event("fintrack:unauthorized"));
+      window.dispatchEvent(new Event("kobopath:unauthorized"));
     }
     return Promise.reject(err);
   }

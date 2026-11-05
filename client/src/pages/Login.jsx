@@ -48,7 +48,7 @@ function Login() {
       <AuthMarketing />
       <form className="auth-card" onSubmit={handleSubmit}>
         <h1>Welcome back</h1>
-        <p className="auth-subtitle">Log in to your finance tracker</p>
+        <p className="auth-subtitle">Log in to your KoboPath account</p>
 
         {error && <div className="auth-error">{error}</div>}
 

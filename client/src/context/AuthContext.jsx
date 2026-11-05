@@ -28,8 +28,8 @@ export function AuthProvider({ children }) {
     function onUnauthorized() {
       setUser(null);
     }
-    window.addEventListener("fintrack:unauthorized", onUnauthorized);
-    return () => window.removeEventListener("fintrack:unauthorized", onUnauthorized);
+    window.addEventListener("kobopath:unauthorized", onUnauthorized);
+    return () => window.removeEventListener("kobopath:unauthorized", onUnauthorized);
   }, []);
 
   function applySession(data) {
