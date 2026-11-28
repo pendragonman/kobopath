@@ -18,8 +18,12 @@ const DESC_HINTS = [
   "payee",
   "remark",
   "narrative",
+  "beneficiary",
   "reference",
 ];
+
+// Summary lines at the end of a statement, not transactions.
+const SUMMARY_ROW = /^(totals?|sub-?total|opening balance|closing balance|balance (b\/f|c\/f|brought forward|carried forward))\b/i;
 const AMOUNT_HINTS = ["amount", "value", "total"];
 const DEBIT_HINTS = ["debit", "withdrawal", "money out", "paid out"];
 const CREDIT_HINTS = ["credit", "deposit", "money in", "paid in"];
@@ -38,8 +42,23 @@ function validDate(year, month, day) {
 // Returns YYYY-MM-DD or null. Day-first is assumed (NG/UK convention) and only
 // swapped when the second number cannot be a month.
 export function parseDate(raw) {
+  if (raw instanceof Date) {
+    if (Number.isNaN(raw.getTime())) return null;
+    return `${raw.getFullYear()}-${pad(raw.getMonth() + 1)}-${pad(raw.getDate())}`;
+  }
   const value = String(raw ?? "").trim();
   if (!value) return null;
+
+  // Excel date serial (days since 1899-12-30), e.g. 45624 → 2024-11-28.
+  // Only plausible ranges (1955–2119), so ordinary numbers aren't misread.
+  if (/^\d{5}(\.\d+)?$/.test(value)) {
+    const serial = Math.floor(Number(value));
+    if (serial >= 20000 && serial <= 80000) {
+      const d = new Date(Date.UTC(1899, 11, 30) + serial * 86400000);
+      return validDate(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+    }
+    return null;
+  }
 
   let parts = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(value);
   if (parts) return validDate(+parts[1], +parts[2], +parts[3]);
@@ -74,15 +93,29 @@ export function parseDate(raw) {
   // parts so a timezone offset cannot push the date onto the wrong day.
   const fallback = new Date(value);
   if (Number.isNaN(fallback.getTime())) return null;
-  return `${fallback.getFullYear()}-${pad(fallback.getMonth() + 1)}-${pad(fallback.getDate())}`;
+  const year = fallback.getFullYear();
+  if (year < 1950 || year > 2150) return null;
+  return `${year}-${pad(fallback.getMonth() + 1)}-${pad(fallback.getDate())}`;
 }
 
-// Handles "1,500.00", "₦1,500", "(25.00)" and "25.00-".
+// Handles "1,500.00", "₦1,500", "-1500", "−1,500" (Unicode minus),
+// "(25.00)", "25.00-", "1,500.00 DR" / "1,500.00 CR" and plain numbers from
+// spreadsheets.
 export function parseAmount(raw) {
-  let value = String(raw ?? "").trim();
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw)) return null;
+    return { amount: Math.abs(raw), negative: raw < 0 };
+  }
+  let value = String(raw ?? "").trim().replace(/\u2212/g, "-");
   if (!value) return null;
 
   let negative = false;
+  // DR/CR markers, before or after the number (debit = money out).
+  const marker = /(?:^|\s)(dr|cr)\.?$/i.exec(value) || /^(dr|cr)\.?\s/i.exec(value);
+  if (marker) {
+    if (marker[1].toLowerCase() === "dr") negative = true;
+    value = value.replace(marker[0], " ").trim();
+  }
   if (/^\(.*\)$/.test(value)) {
     negative = true;
     value = value.slice(1, -1);
@@ -91,6 +124,8 @@ export function parseAmount(raw) {
     negative = true;
     value = value.replace(/-$/, "");
   }
+  // A minus anywhere before the first digit: "-1500", "₦-1,500", "- 1500".
+  if (/^[^0-9]*-/.test(value)) negative = true;
 
   value = value.replace(/[^0-9.]/g, "");
   if (!value || value === ".") return null;
@@ -101,10 +136,15 @@ export function parseAmount(raw) {
   return { amount: Math.abs(amount), negative: negative || amount < 0 };
 }
 
+// Looks at the first 40 lines, not just the first: statements often open
+// with a title or account line that has no separators at all.
 export function detectDelimiter(text) {
-  const header = String(text ?? "").split(/\r?\n/)[0] || "";
+  const lines = String(text ?? "").split(/\r?\n/).slice(0, 40);
   const candidates = [",", ";", "\t"];
-  const counts = candidates.map((delimiter) => [delimiter, header.split(delimiter).length - 1]);
+  const counts = candidates.map((delimiter) => [
+    delimiter,
+    Math.max(0, ...lines.map((line) => line.split(delimiter).length - 1)),
+  ]);
   counts.sort((a, b) => b[1] - a[1]);
   return counts[0][1] > 0 ? counts[0][0] : ",";
 }
@@ -154,12 +194,40 @@ export function parseCsv(text, delimiter = ",") {
   return rows.filter((cells) => cells.some((cell) => String(cell).trim() !== ""));
 }
 
+// Bank statements often start with a few lines of account details (name,
+// account number, period, opening balance) before the real column headings.
+// Pick the row within the first 40 that looks most like a header: it names a
+// date column and an amount, debit or credit column.
+export function findHeaderRow(table) {
+  let best = 0;
+  let bestScore = 0;
+  const limit = Math.min(table.length, 40);
+  for (let i = 0; i < limit; i += 1) {
+    const cells = table[i].map((cell) => String(cell ?? "").trim().toLowerCase());
+    const has = (hints) => cells.some((cell) => cell && hints.some((hint) => cell === hint || cell.includes(hint)));
+    const dateish = has(DATE_HINTS);
+    const money = has(AMOUNT_HINTS) || has(DEBIT_HINTS) || has(CREDIT_HINTS);
+    const score = (dateish ? 2 : 0) + (money ? 2 : 0) + (has(DESC_HINTS) ? 1 : 0);
+    if (score > bestScore) {
+      best = i;
+      bestScore = score;
+    }
+    if (score === 5) break;
+  }
+  return bestScore >= 4 ? best : 0;
+}
+
+// Hints are in priority order: an earlier hint wins even if a later one
+// matches more exactly, so "Remarks" beats "Reference" for the description.
 function findColumnIndex(headers, hints) {
   const lower = headers.map((header) => String(header).trim().toLowerCase());
-  const exact = lower.findIndex((header) => hints.includes(header));
-  if (exact !== -1) return exact;
-  const loose = lower.findIndex((header) => hints.some((hint) => header.includes(hint)));
-  return loose === -1 ? null : loose;
+  for (const hint of hints) {
+    const exact = lower.indexOf(hint);
+    if (exact !== -1) return exact;
+    const loose = lower.findIndex((header) => header.includes(hint));
+    if (loose !== -1) return loose;
+  }
+  return null;
 }
 
 export function guessMapping(headers) {
@@ -216,6 +284,8 @@ export function buildRows(records, mapping) {
   const cell = (record, index) => (index === null || index === undefined ? "" : record[index]);
 
   for (const [index, record] of records.entries()) {
+    const first = record.find((value) => value !== null && value !== undefined && String(value).trim() !== "");
+    if (first !== undefined && SUMMARY_ROW.test(String(first).trim())) continue;
     const date = parseDate(cell(record, mapping.date));
     if (!date) {
       badDates.push(index + 2);
