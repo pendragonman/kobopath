@@ -47,6 +47,15 @@ const sections = [
           does not connect to your bank and never asks for bank logins.
         </p>
 
+        <h3>Bank alerts</h3>
+        <p>
+          If you forward bank alert emails to your KoboPath address, or paste an alert in, we read
+          the amount, direction, description and date to record the transaction, and keep a short
+          log of each alert (its subject and what was recorded) so you can see what happened. The
+          rest of the email isn’t stored. Only forward alert emails, and you can make a new
+          address at any time to stop forwarding.
+        </p>
+
         <h3>Security information</h3>
         <ul>
           <li>
@@ -132,6 +141,10 @@ const sections = [
             <strong>Google</strong> provides Google sign-in, sends our emails through Gmail, and
             serves the fonts the app uses (your browser requests them from Google, which sees
             your IP address).
+          </li>
+          <li>
+            <strong>Postmark</strong> receives the bank alert emails you choose to forward to
+            KoboPath and passes them to us.
           </li>
           <li>
             <strong>Anthropic</strong> provides the optional AI features. On the Import page, only

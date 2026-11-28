@@ -1,0 +1,120 @@
+import crypto from "node:crypto";
+import prisma from "./prisma.js";
+import { parseAlert, parseAlertDate } from "./alerts.js";
+import { orderRules, categorize } from "./categorize.js";
+import { aiEnabled, readAlertWithAI, suggestCategories } from "./ai.js";
+import { ensureCategories, isMissingTable, DEFAULT_CATEGORIES } from "./categories.js";
+import { isDemoEmail } from "./demo.js";
+
+const DAY = 86400000;
+
+export const pasteId = (text) => "paste:" + crypto.createHash("sha256").update(String(text).trim()).digest("hex").slice(0, 32);
+
+async function pickCategory(userId, tx, useAi) {
+  const rules = orderRules(await prisma.categoryRule.findMany({ where: { userId } }));
+  const rule = categorize(rules, tx);
+  if (rule) return rule.category;
+  if (useAi && tx.description) {
+    try {
+      let categories;
+      try {
+        await ensureCategories(userId);
+        categories = await prisma.category.findMany({ where: { userId, archived: false }, select: { name: true, kind: true } });
+      } catch (err) {
+        if (!isMissingTable(err)) throw err;
+        categories = DEFAULT_CATEGORIES;
+      }
+      const picked = await suggestCategories([{ i: 0, ...tx }], categories, "Other");
+      if (picked.has(0)) return picked.get(0);
+    } catch (err) {
+      console.error("Alert categorisation by AI failed:", err.message);
+    }
+  }
+  return "Other";
+}
+
+// Turns one alert into a transaction (or records why it didn't) and returns
+// the BankAlert row. Safe to call twice with the same messageId.
+export async function processAlert(userId, { messageId, source, subject, text, html, emailDate, accountId, dryRun = false }) {
+  const existing = dryRun ? null : await prisma.bankAlert.findUnique({ where: { userId_messageId: { userId, messageId } } });
+  if (existing) return { alert: existing, repeat: true };
+
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+  const useAi = aiEnabled() && user && !isDemoEmail(user.email);
+
+  let parsed = parseAlert({ text, html, subject });
+  let tx = parsed.ok ? parsed.transaction : null;
+  let reason = parsed.ok ? null : parsed.reason;
+  let readBy = "rules";
+
+  // Not readable by rules, or no description: let the AI have a go.
+  if (useAi && (!parsed.ok || !parsed.confident) && reason !== "This doesn’t look like a transaction alert.") {
+    try {
+      const ai = await readAlertWithAI(`${subject || ""}\n${text || ""}\n${html ? html.replace(/<[^>]+>/g, " ") : ""}`);
+      if (ai) {
+        tx = { ...ai, date: parseAlertDate(ai.date) || tx?.date || null, description: tx?.description || ai.description };
+        readBy = "ai";
+        reason = null;
+      }
+    } catch (err) {
+      console.error("Alert reading by AI failed:", err.message);
+    }
+  }
+
+  const base = { userId, messageId, source, subject: subject?.slice(0, 200) || null };
+  if (!tx) {
+    if (dryRun) return { preview: null, reason };
+    const alert = await prisma.bankAlert.create({ data: { ...base, status: "ignored", reason: reason || "Couldn’t read this alert." } });
+    return { alert };
+  }
+
+  const date = tx.date || (emailDate ? new Date(emailDate) : new Date());
+  const category = await pickCategory(userId, tx, useAi);
+  const preview = { ...tx, date, category, readBy };
+  if (dryRun) return { preview };
+
+  // Same day (±1), same direction and amount, already recorded → duplicate.
+  // (Alerts and statements describe the same payment differently, so the
+  // description isn't compared.)
+  // Other alerts don't count: two genuine ₦2,000 transfers on one day are two
+  // alerts with different message ids, and both should be recorded.
+  const candidates = await prisma.transaction.findMany({
+    where: {
+      userId,
+      type: tx.type,
+      amount: tx.amount,
+      transferGroupId: null,
+      date: { gte: new Date(date.getTime() - DAY), lte: new Date(date.getTime() + DAY) },
+    },
+    select: { id: true },
+    take: 20,
+  });
+  const fromAlerts = new Set(
+    (
+      await prisma.bankAlert.findMany({
+        where: { userId, transactionId: { in: candidates.map((c) => c.id) } },
+        select: { transactionId: true },
+      })
+    ).map((a) => a.transactionId)
+  );
+  const twin = candidates.find((c) => !fromAlerts.has(c.id));
+
+  if (twin) {
+    const alert = await prisma.bankAlert.create({
+      data: { ...base, status: "duplicate", reason: "Already recorded", transactionId: twin.id, amount: tx.amount, type: tx.type, description: tx.description, date },
+    });
+    return { alert };
+  }
+
+  let account = null;
+  if (accountId) {
+    account = await prisma.account.findFirst({ where: { id: accountId, userId, archived: false }, select: { id: true } });
+  }
+  const created = await prisma.transaction.create({
+    data: { userId, type: tx.type, amount: tx.amount, category, description: tx.description, date, accountId: account?.id || null },
+  });
+  const alert = await prisma.bankAlert.create({
+    data: { ...base, status: "imported", reason: readBy === "ai" ? "Read by AI" : null, transactionId: created.id, amount: tx.amount, type: tx.type, description: tx.description, date },
+  });
+  return { alert, transaction: created };
+}

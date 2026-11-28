@@ -1,0 +1,252 @@
+import crypto from "node:crypto";
+import express, { Router } from "express";
+import { z } from "zod";
+import prisma from "../lib/prisma.js";
+import requireAuth from "../middleware/auth.js";
+import asyncHandler from "../lib/asyncHandler.js";
+import { rateLimit } from "../lib/rateLimit.js";
+import { isDemoEmail } from "../lib/demo.js";
+import { isMissingTable } from "../lib/categories.js";
+import { processAlert, pasteId } from "../lib/alertImport.js";
+
+// Bank alerts (roadmap 1.8): forward your bank's alert emails to a private
+// address and each one becomes a transaction; or paste an alert (SMS/email).
+//
+// Receiving email needs an inbound-email service (Postmark by default) that
+// POSTs each message to /api/inbound/email. Configure on the API:
+//   INBOUND_ADDRESS         the service's address, e.g. abc123@inbound.postmarkapp.com
+//   INBOUND_WEBHOOK_SECRET  shared secret the service sends (Basic auth password or ?key=)
+
+const inboundAddress = () => process.env.INBOUND_ADDRESS || "";
+const emailConfigured = () => Boolean(inboundAddress() && process.env.INBOUND_WEBHOOK_SECRET);
+
+function addressFor(token) {
+  const [local, domain] = inboundAddress().split("@");
+  return local && domain ? `${local}+${token}@${domain}` : null;
+}
+
+const newToken = () => crypto.randomBytes(12).toString("hex");
+
+async function getOrCreateInbound(userId) {
+  const found = await prisma.inboundAddress.findUnique({ where: { userId } });
+  if (found) return found;
+  return prisma.inboundAddress.create({ data: { userId, token: newToken() } });
+}
+
+function notReady(res, err) {
+  if (isMissingTable(err)) {
+    return res.status(503).json({ error: "Bank alerts are still being set up. Try again after the next update." });
+  }
+  throw err;
+}
+
+const present = (a) => ({
+  id: a.id,
+  source: a.source,
+  subject: a.subject,
+  status: a.status,
+  reason: a.reason,
+  amount: a.amount === null ? null : Number(a.amount),
+  type: a.type,
+  description: a.description,
+  date: a.date,
+  createdAt: a.createdAt,
+  transactionId: a.transactionId,
+});
+
+// ---- Signed-in routes --------------------------------------------------
+
+export const alertsRouter = Router();
+alertsRouter.use(requireAuth);
+
+alertsRouter.get(
+  "/",
+  asyncHandler(async (req, res) => {
+    const user = await prisma.user.findUnique({ where: { id: req.userId }, select: { email: true } });
+    const demo = isDemoEmail(user?.email);
+    try {
+      const inbound = demo ? null : await getOrCreateInbound(req.userId);
+      const recent = await prisma.bankAlert.findMany({
+        where: { userId: req.userId },
+        orderBy: { createdAt: "desc" },
+        take: 30,
+      });
+      const fresh = inbound?.gmailCodeAt && Date.now() - inbound.gmailCodeAt.getTime() < 48 * 3600 * 1000;
+      res.json({
+        emailConfigured: emailConfigured(),
+        demo,
+        address: emailConfigured() && inbound ? addressFor(inbound.token) : null,
+        accountId: inbound?.accountId || null,
+        gmailCode: fresh ? inbound.gmailCode : null,
+        recent: recent.map(present),
+      });
+    } catch (err) {
+      return notReady(res, err);
+    }
+  })
+);
+
+alertsRouter.post(
+  "/address/regenerate",
+  asyncHandler(async (req, res) => {
+    try {
+      const inbound = await getOrCreateInbound(req.userId);
+      const updated = await prisma.inboundAddress.update({
+        where: { id: inbound.id },
+        data: { token: newToken(), gmailCode: null, gmailCodeAt: null },
+      });
+      res.json({ address: emailConfigured() ? addressFor(updated.token) : null });
+    } catch (err) {
+      return notReady(res, err);
+    }
+  })
+);
+
+alertsRouter.put(
+  "/settings",
+  asyncHandler(async (req, res) => {
+    const parsed = z.object({ accountId: z.string().min(1).nullable() }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: "Choose an account" });
+    const { accountId } = parsed.data;
+    if (accountId) {
+      const account = await prisma.account.findFirst({ where: { id: accountId, userId: req.userId }, select: { id: true } });
+      if (!account) return res.status(404).json({ error: "Account not found" });
+    }
+    try {
+      const inbound = await getOrCreateInbound(req.userId);
+      await prisma.inboundAddress.update({ where: { id: inbound.id }, data: { accountId } });
+      res.json({ accountId });
+    } catch (err) {
+      return notReady(res, err);
+    }
+  })
+);
+
+const pasteLimiter = rateLimit({
+  keyPrefix: "alert-paste",
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  message: "Too many alerts at once. Try again in a few minutes.",
+});
+
+const pasteSchema = z.object({
+  text: z.string().trim().min(10, "Paste the whole alert").max(5000),
+  accountId: z.string().min(1).nullish(),
+  dryRun: z.boolean().optional(),
+});
+
+alertsRouter.post(
+  "/paste",
+  pasteLimiter,
+  asyncHandler(async (req, res) => {
+    const parsed = pasteSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+    const { text, accountId, dryRun } = parsed.data;
+    try {
+      const inbound = await prisma.inboundAddress.findUnique({ where: { userId: req.userId } }).catch(() => null);
+      const result = await processAlert(req.userId, {
+        messageId: pasteId(text),
+        source: "paste",
+        text,
+        accountId: accountId ?? inbound?.accountId ?? null,
+        dryRun,
+      });
+      if (dryRun) {
+        return result.preview
+          ? res.json({ preview: { ...result.preview, date: result.preview.date } })
+          : res.status(422).json({ error: result.reason || "Couldn’t read that alert." });
+      }
+      if (result.repeat) return res.json({ alert: present(result.alert), repeat: true });
+      res.status(201).json({ alert: present(result.alert) });
+    } catch (err) {
+      return notReady(res, err);
+    }
+  })
+);
+
+// ---- Inbound email webhook (called by the email service) ----------------
+
+export const inboundRouter = Router();
+
+function authorised(req) {
+  const secret = process.env.INBOUND_WEBHOOK_SECRET;
+  if (!secret) return false;
+  const given =
+    req.query.key ||
+    (() => {
+      const header = req.headers.authorization || "";
+      if (!header.startsWith("Basic ")) return "";
+      const decoded = Buffer.from(header.slice(6), "base64").toString();
+      return decoded.slice(decoded.indexOf(":") + 1);
+    })();
+  const a = Buffer.from(String(given));
+  const b = Buffer.from(secret);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+// Accepts Postmark's inbound JSON, or a generic { to, from, subject, text,
+// html, messageId, date } shape from other services.
+function normalise(body) {
+  const recipients = [
+    body.OriginalRecipient,
+    body.To,
+    ...(Array.isArray(body.ToFull) ? body.ToFull.map((t) => t.Email) : []),
+    body.to,
+    body.recipient,
+  ]
+    .filter(Boolean)
+    .join(",");
+  const hash = body.MailboxHash || (Array.isArray(body.ToFull) && body.ToFull.find((t) => t.MailboxHash)?.MailboxHash);
+  const token = hash || /\+([a-f0-9]{24})@/i.exec(recipients)?.[1] || null;
+  return {
+    token: token ? String(token).toLowerCase() : null,
+    from: String(body.From || body.FromFull?.Email || body.from || ""),
+    subject: String(body.Subject || body.subject || ""),
+    text: body.TextBody || body["stripped-text"] || body.text || "",
+    html: body.HtmlBody || body.html || "",
+    messageId: String(body.MessageID || body.messageId || body["Message-Id"] || ""),
+    date: body.Date || body.date || null,
+  };
+}
+
+inboundRouter.post(
+  "/email",
+  express.json({ limit: "10mb" }),
+  asyncHandler(async (req, res) => {
+    if (!authorised(req)) return res.status(401).json({ error: "Unauthorised" });
+    const mail = normalise(req.body || {});
+    if (!mail.token) return res.json({ ok: true, ignored: "no recipient token" });
+
+    let inbound;
+    try {
+      inbound = await prisma.inboundAddress.findUnique({ where: { token: mail.token } });
+    } catch (err) {
+      if (isMissingTable(err)) return res.status(503).json({ error: "not ready" });
+      throw err;
+    }
+    // Unknown address: accept so the service doesn't retry forever.
+    if (!inbound) return res.json({ ok: true, ignored: "unknown address" });
+
+    // Gmail's "confirm this forwarding address" email: keep the code for the user.
+    if (/forwarding-noreply@google\.com/i.test(mail.from) || /gmail forwarding confirmation/i.test(mail.subject)) {
+      const code = /\(#(\d{6,})\)/.exec(mail.subject)?.[1] || /confirmation code:\s*(\d{6,})/i.exec(mail.text)?.[1];
+      if (code) {
+        await prisma.inboundAddress.update({ where: { id: inbound.id }, data: { gmailCode: code, gmailCodeAt: new Date() } });
+      }
+      return res.json({ ok: true, gmailCode: Boolean(code) });
+    }
+
+    const messageId =
+      mail.messageId || "mail:" + crypto.createHash("sha256").update(mail.subject + mail.text + mail.html).digest("hex").slice(0, 32);
+    const result = await processAlert(inbound.userId, {
+      messageId,
+      source: "email",
+      subject: mail.subject,
+      text: mail.text,
+      html: mail.html,
+      emailDate: mail.date,
+      accountId: inbound.accountId,
+    });
+    res.json({ ok: true, status: result.alert?.status });
+  })
+);

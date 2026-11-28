@@ -1,0 +1,300 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import api from "../api";
+import { useAuth } from "../context/AuthContext";
+import { formatMoney } from "../format";
+import Banner from "../components/Banner";
+import { useToast } from "../components/Toast";
+
+const STATUS = {
+  imported: { label: "Added", tone: "ok" },
+  duplicate: { label: "Already recorded", tone: "muted" },
+  ignored: { label: "Not a transaction", tone: "muted" },
+  failed: { label: "Couldn’t read", tone: "warn" },
+};
+
+const SAMPLE = "Debit\nAmt:NGN5,000.00\nAcc:069**123\nDes:MOB/UTU/TRF TO TOLU ADE\nDate:27/11/2026\nBal:NGN45,210.50";
+
+function Alerts() {
+  const { user } = useAuth();
+  const { notify } = useToast();
+  const currency = user?.currency || "NGN";
+  const [data, setData] = useState(null);
+  const [accounts, setAccounts] = useState([]);
+  const [error, setError] = useState("");
+  const [text, setText] = useState("");
+  const [preview, setPreview] = useState(null);
+  const [pasteError, setPasteError] = useState("");
+  const [busy, setBusy] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const [alertsRes, accountsRes] = await Promise.all([api.get("/alerts"), api.get("/accounts")]);
+      setData(alertsRes.data);
+      setAccounts(accountsRes.data.items.filter((a) => !a.archived));
+      setError("");
+    } catch (err) {
+      setError(err.response?.data?.error || "We couldn’t load your bank alerts. Check your connection and try again.");
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function copyAddress() {
+    try {
+      await navigator.clipboard.writeText(data.address);
+      notify("Address copied");
+    } catch {
+      notify("Couldn’t copy. Press and hold the address to copy it.", "error");
+    }
+  }
+
+  async function regenerate() {
+    setBusy("regen");
+    try {
+      await api.post("/alerts/address/regenerate");
+      await load();
+      notify("New address created. Update the forwarding address in Gmail.");
+    } catch (err) {
+      notify(err.response?.data?.error || "Something went wrong", "error");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function saveAccount(accountId) {
+    try {
+      await api.put("/alerts/settings", { accountId: accountId || null });
+      setData((d) => ({ ...d, accountId: accountId || null }));
+      notify("Saved");
+    } catch (err) {
+      notify(err.response?.data?.error || "Couldn’t save that", "error");
+    }
+  }
+
+  async function readPasted(e) {
+    e.preventDefault();
+    setPasteError("");
+    setPreview(null);
+    setBusy("read");
+    try {
+      const res = await api.post("/alerts/paste", { text, dryRun: true });
+      setPreview(res.data.preview);
+    } catch (err) {
+      setPasteError(err.response?.data?.error || "Couldn’t read that alert.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function addPasted() {
+    setBusy("add");
+    try {
+      const res = await api.post("/alerts/paste", { text });
+      const status = res.data.alert.status;
+      notify(
+        res.data.repeat
+          ? "You’ve already added this alert"
+          : status === "imported"
+            ? "Transaction added"
+            : status === "duplicate"
+              ? "That payment is already recorded"
+              : "That isn’t a transaction"
+      );
+      setText("");
+      setPreview(null);
+      await load();
+    } catch (err) {
+      setPasteError(err.response?.data?.error || "Couldn’t add that alert.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  return (
+    <div className="alerts-page">
+      <h1 className="page-title">Bank alerts</h1>
+      <p className="page-intro">
+        Let your bank’s alerts record your spending for you. Forward alert emails once and every
+        debit or credit is added automatically, or paste an SMS alert below.
+      </p>
+
+      <Banner>{error}</Banner>
+      {!data && !error && <div className="page-loading">Loading…</div>}
+
+      {data && (
+        <>
+          {data.demo ? (
+            <Banner tone="info">
+              Email forwarding is available on your own account. In the demo, try pasting an alert
+              below.
+            </Banner>
+          ) : !data.emailConfigured ? (
+            <section className="panel alerts-card">
+              <h2 className="panel-title">Automatic email alerts aren’t switched on yet</h2>
+              <p className="muted">
+                Receiving forwarded emails needs an inbound email service connected to KoboPath.
+                Once it’s set up, your private forwarding address appears here. You can paste alerts
+                in the meantime.
+              </p>
+            </section>
+          ) : (
+            <section className="panel alerts-card">
+              <h2 className="panel-title">Your private forwarding address</h2>
+              <div className="alerts-address">
+                <code>{data.address}</code>
+                <button type="button" className="btn btn-primary btn-small" onClick={copyAddress}>
+                  Copy
+                </button>
+              </div>
+              <p className="muted small">
+                Anything sent here is added to your account, so keep it private.{" "}
+                <button type="button" className="link-inline" onClick={regenerate} disabled={busy === "regen"}>
+                  Make a new address
+                </button>
+              </p>
+
+              <h3 className="alerts-subtitle">Set up Gmail (one time, about 3 minutes)</h3>
+              <ol className="alerts-steps">
+                <li>
+                  Open <strong>Gmail in a web browser</strong> (on a phone, use your browser’s “Desktop
+                  site” option; the Gmail app can’t do this). Go to <strong>Settings → See all
+                  settings → Forwarding and POP/IMAP → Add a forwarding address</strong> and paste the
+                  address above.
+                </li>
+                <li>
+                  Gmail sends a confirmation code to that address. It appears here:{" "}
+                  {data.gmailCode ? (
+                    <span className="alerts-code">{data.gmailCode}</span>
+                  ) : (
+                    <>
+                      <em>waiting for Gmail…</em>{" "}
+                      <button type="button" className="link-inline" onClick={load}>
+                        Refresh
+                      </button>
+                    </>
+                  )}
+                  . Enter it in Gmail and click <strong>Verify</strong>. Leave forwarding itself{" "}
+                  <strong>disabled</strong>, so only alerts are forwarded.
+                </li>
+                <li>
+                  Make a filter for your alerts: in Gmail’s search bar, search for your bank’s alert
+                  emails, for example <code>subject:(alert OR debit OR credit)</code> or{" "}
+                  <code>from:</code> your bank’s alert address. Click <strong>Create filter</strong>,
+                  tick <strong>Forward it to</strong> and choose your KoboPath address.
+                </li>
+                <li>That’s it. New alerts appear below within a minute of reaching your inbox.</li>
+              </ol>
+
+              <label className="field alerts-account">
+                Put alert transactions in
+                <select value={data.accountId || ""} onChange={(e) => saveAccount(e.target.value)}>
+                  <option value="">No specific account</option>
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </section>
+          )}
+
+          <form className="panel alerts-card" onSubmit={readPasted}>
+            <h2 className="panel-title">Paste an alert</h2>
+            <p className="muted">Copy a bank SMS or email alert and paste it here.</p>
+            <textarea
+              className="alerts-paste"
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                setPreview(null);
+              }}
+              rows={5}
+              placeholder={SAMPLE}
+              maxLength={5000}
+              aria-label="Alert text"
+            />
+            {pasteError && (
+              <div className="banner banner-error" role="alert" style={{ marginBottom: 0 }}>
+                {pasteError}
+              </div>
+            )}
+            {preview && (
+              <div className="alerts-preview">
+                <span className={preview.type === "INCOME" ? "amount-positive" : "amount-negative"}>
+                  {preview.type === "INCOME" ? "+" : "−"}
+                  {formatMoney(preview.amount, currency)}
+                </span>
+                <span>{preview.description || "No description"}</span>
+                <span className="muted small">
+                  {new Date(preview.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} ·{" "}
+                  {preview.category}
+                  {preview.readBy === "ai" && " · read by AI"}
+                </span>
+              </div>
+            )}
+            <div className="settings-actions">
+              {!preview ? (
+                <button type="submit" className="btn btn-secondary" disabled={busy === "read" || text.trim().length < 10}>
+                  {busy === "read" ? "Reading…" : "Read alert"}
+                </button>
+              ) : (
+                <button type="button" className="btn btn-primary" onClick={addPasted} disabled={busy === "add"}>
+                  {busy === "add" ? "Adding…" : "Add transaction"}
+                </button>
+              )}
+            </div>
+          </form>
+
+          <section className="panel alerts-card">
+            <div className="panel-head">
+              <h2>Recent alerts</h2>
+              <button type="button" className="link-inline" onClick={load}>
+                Refresh
+              </button>
+            </div>
+            {data.recent.length === 0 ? (
+              <p className="muted">No alerts yet.</p>
+            ) : (
+              <ul className="alerts-list">
+                {data.recent.map((a) => {
+                  const s = STATUS[a.status] || STATUS.failed;
+                  return (
+                    <li key={a.id} className="alerts-item">
+                      <div className="alerts-item-main">
+                        <strong>{a.description || a.subject || "Bank alert"}</strong>
+                        <span className="muted small">
+                          {a.source === "email" ? "Email" : "Pasted"} ·{" "}
+                          {new Date(a.date || a.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+                          {a.reason ? ` · ${a.reason}` : ""}
+                        </span>
+                      </div>
+                      <div className="alerts-item-side">
+                        {a.amount !== null && (
+                          <span className={a.type === "INCOME" ? "amount-positive" : "amount-negative"}>
+                            {a.type === "INCOME" ? "+" : "−"}
+                            {formatMoney(a.amount, currency)}
+                          </span>
+                        )}
+                        <span className={`alerts-status tone-${s.tone}`}>{s.label}</span>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <p className="muted small">
+              Added alerts appear in <Link to="/transactions">Transactions</Link>, sorted by your
+              rules{data.demo ? "" : " and the AI assistant if it’s switched on"}.
+            </p>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default Alerts;

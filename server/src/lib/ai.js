@@ -164,3 +164,29 @@ export async function suggestMapping(table) {
     unsigned: out.unsigned,
   };
 }
+
+const AlertOut = z.object({
+  is_transaction: z.boolean(),
+  type: z.enum(["EXPENSE", "INCOME"]).nullable(),
+  amount: z.number().nullable(),
+  description: z.string().nullable(),
+  date: z.string().nullable(),
+});
+
+// For alerts the rule-based reader (lib/alerts.js) couldn't read. Account
+// numbers (8+ digit runs) are masked; amounts have separators so they stay.
+export async function readAlertWithAI(text) {
+  const masked = String(text).replace(/\d{8,}/g, (run) => "#".repeat(run.length)).slice(0, 4000);
+  const out = await ask({
+    system:
+      "You read one bank or mobile-wallet notification (email or SMS, usually Nigerian) and extract the money movement. " +
+      "type is EXPENSE for money out (debit, sent, paid, withdrawal) and INCOME for money in (credit, received, deposit). " +
+      "amount is the transaction amount, never the balance. description is the narration or who it was to/from. " +
+      "date is YYYY-MM-DD if stated. If it isn't a transaction (OTP, promotion, statement notice), set is_transaction false.",
+    user: masked,
+    schema: AlertOut,
+    maxTokens: 2000,
+  });
+  if (!out.is_transaction || !out.type || !out.amount || out.amount <= 0) return null;
+  return { type: out.type, amount: Math.round(out.amount * 100) / 100, description: out.description?.slice(0, 200) || null, date: out.date };
+}

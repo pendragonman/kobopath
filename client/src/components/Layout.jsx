@@ -19,6 +19,7 @@ import {
   IconTag,
   IconRepeat,
   IconTrend,
+  IconBell,
 } from "./icons";
 
 const links = [
@@ -27,6 +28,7 @@ const links = [
   { to: "/net-worth", label: "Net worth", Icon: IconTrend },
   { to: "/transactions", label: "Transactions", Icon: IconTransactions },
   { to: "/import", label: "Import", Icon: IconImport },
+  { to: "/alerts", label: "Bank alerts", Icon: IconBell },
   { to: "/budgets", label: "Budgets", Icon: IconBudget },
   { to: "/recurring", label: "Recurring", Icon: IconRepeat },
   { to: "/categories", label: "Categories", Icon: IconTag },

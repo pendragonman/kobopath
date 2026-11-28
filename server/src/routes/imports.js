@@ -80,6 +80,28 @@ router.post(
       existing.map((t) => fingerprint(t.type, t.amount, t.description, day(t.date)))
     );
 
+    // Transactions recorded from bank alerts describe a payment differently
+    // from the statement, so match those on direction, amount and day (±1),
+    // each alert transaction standing in for one statement row.
+    const alertTx = await prisma.bankAlert
+      .findMany({
+        where: {
+          userId: req.userId,
+          status: "imported",
+          date: { gte: new Date(Math.min(...dates) - 86400000), lte: new Date(Math.max(...dates) + 86400000) },
+        },
+        select: { type: true, amount: true, date: true },
+      })
+      .catch(() => []); // table not created yet
+    const alertSlots = alertTx.map((a) => ({ type: a.type, amount: Number(a.amount), time: a.date.getTime(), used: false }));
+    const matchesAlert = (row) => {
+      const slot = alertSlots.find(
+        (s) => !s.used && s.type === row.type && Math.abs(s.amount - row.amount) < 0.005 && Math.abs(s.time - row.date.getTime()) <= 1.5 * 86400000
+      );
+      if (slot) slot.used = true;
+      return Boolean(slot);
+    };
+
     const accepted = [];
     const preview = [];
     let duplicates = 0;
@@ -89,7 +111,7 @@ router.post(
       const rule = row.chosen ? null : categorize(rules, row);
       const category = row.chosen || rule?.category || fallbackCategory;
 
-      if (seen.has(key)) {
+      if (seen.has(key) || matchesAlert(row)) {
         duplicates += 1;
         preview.push({ ...row, date: day(row.date), category, duplicate: true, matchedBy: rule?.match || null });
         continue;

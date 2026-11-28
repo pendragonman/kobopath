@@ -115,6 +115,8 @@ npm run dev
 | `AI_CHAT_MODEL_FAST` | Optional. Model for everyday assistant questions; defaults to `claude-haiku-5-5` |
 | `AI_CHAT_MODEL_DEEP` | Optional. Model for questions that need reasoning (affordability, planning, "why"); defaults to `claude-opus-5-5` |
 | `AI_CHAT_MODEL` | Optional. Forces one model for every assistant question, overriding the two above |
+| `INBOUND_ADDRESS` | Optional. Address of your inbound email service (e.g. `abc123@inbound.postmarkapp.com`). Turns on bank alert forwarding: each user gets `abc123+<token>@…` |
+| `INBOUND_WEBHOOK_SECRET` | Optional. Shared secret the inbound email service sends to `POST /api/inbound/email` (as the Basic auth password or `?key=`) |
 | `BASE_CURRENCY` | Optional. The currency amounts are stored in; defaults to `NGN`. Choosing another currency in Settings converts what's shown at today's rate (from open.er-api.com, with the jsDelivr currency-api as backup, cached for 6 hours) |
 
 ### `client/.env`
