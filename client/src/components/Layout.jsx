@@ -15,6 +15,7 @@ import {
   IconSettings,
   IconLogout,
   IconTag,
+  IconRepeat,
 } from "./icons";
 
 const links = [
@@ -23,6 +24,7 @@ const links = [
   { to: "/transactions", label: "Transactions", Icon: IconTransactions },
   { to: "/import", label: "Import", Icon: IconImport },
   { to: "/budgets", label: "Budgets", Icon: IconBudget },
+  { to: "/recurring", label: "Recurring", Icon: IconRepeat },
   { to: "/categories", label: "Categories", Icon: IconTag },
   { to: "/goals", label: "Goals", Icon: IconGoals },
   { to: "/reports", label: "Reports", Icon: IconReports },

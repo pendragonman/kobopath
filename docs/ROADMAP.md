@@ -99,7 +99,7 @@ Deploys are automatic from `main`.
 | Net worth / assets / liabilities | Yes (Monarch's pitch) | ❌ |
 | Budget method depth | Envelopes, rollover, targets, safe-to-spend | ❌ flat monthly limits |
 | Debt / loan payoff planner | YNAB, PocketSmith | ❌ |
-| Recurring + subscription detection | Yes, all | ❌ |
+| Recurring + subscription detection | Yes, all | ✅ detection + upcoming view (no reminders yet) |
 | Forecasting / what-if | PocketSmith's edge | ❌ |
 | Custom categories + rules | User-editable | ✅ editable categories + keyword rules |
 | Shared / household budget | Paid tier everywhere | ❌ single user |
@@ -133,7 +133,7 @@ unlocks rules-based categorisation — none of which requires a partner.
   amount + description) has shipped.
 - ✅ Keyword categorisation rules, applied on import and re-runnable over history.
 - No OFX/QFX or PDF statement import.
-- No recurring/subscription detection, and no bill calendar.
+- ✅ Recurring/subscription detection with next due dates. No reminders yet (see 5.1).
 - No merchant normalisation — "POS PURCHASE GTB 4471 LAGOS" stays that way forever.
 - No receipt/attachment capture.
 - No aggregation/feeds (Mono/Okra) `⛔ gated`.
@@ -225,7 +225,7 @@ unlocks rules-based categorisation — none of which requires a partner.
 | 1.2 ✅ | **Duplicate detection** — *shipped `38b531f`* | Prevents double-counting on re-import | import route | Rows matching an existing transaction (same date + amount + normalised description) are flagged and skipped by default; the count is reported | **M** |
 | 1.3 ✅ | **Auto-categorisation rules** — *shipped `38b531f` (keyword match; managed on the Import page)* | Removes the biggest manual chore; foundation for everything later | `server/src/routes/`, client rules UI | User defines "if description contains X → category Y"; rules run on import with a visible match count and can be edited/deleted | **M** |
 | 1.4 | **PDF statement parsing** | Many Nigerian banks only offer PDF | import route | Text-based PDF statements parse into the same preview flow as CSV, with a clear error for scanned/image PDFs | **L** |
-| 1.5 | **Recurring detection + bills view** | A top-3 retention feature everywhere; also powers reminders | new `Recurring` model, new page/panel | Recurring charges are detected from history and surfaced with next-due dates; user can confirm/dismiss a suggestion | **L** |
+| 1.5 ✅ | **Recurring detection + bills view** — *shipped: detection computed from history (`lib/recurring.js`), `RecurringDecision` stores confirm/dismiss, Recurring page + dashboard "Coming up"* | A top-3 retention feature everywhere; also powers reminders | new `Recurring` model, new page/panel | Recurring charges are detected from history and surfaced with next-due dates; user can confirm/dismiss a suggestion | **L** |
 
 > Dependency note: rules (1.3) shipped against the hardcoded category list. Once 2.2 (DB
 > categories) lands, `CategoryRule.category` should become a foreign key to `Category`.

@@ -45,6 +45,7 @@ model User {
   accounts     Account[]
   rules        CategoryRule[]
   categories   Category[]
+  recurring    RecurringDecision[]
 }
 
 model Account {
@@ -139,4 +140,19 @@ model Category {
   createdAt DateTime @default(now())
 
   @@unique([userId, name])
+}
+
+// What the user decided about a detected recurring payment. Detection itself
+// is computed from transactions (lib/recurring.js); only the decision is kept.
+// recurringId is a hash of the payment's type + normalised description.
+model RecurringDecision {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recurringId String
+  // "CONFIRMED" or "DISMISSED"
+  status      String
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, recurringId])
 }

@@ -17,9 +17,9 @@ import {
 import api from "../api";
 import { useCategories } from "../context/CategoriesContext";
 import { useAuth } from "../context/AuthContext";
-import { formatMoney, formatCompact, MONTH_NAMES, notInFuture } from "../format";
+import { formatMoney, formatCompact, MONTH_NAMES, notInFuture, dueLabel } from "../format";
 import Banner from "../components/Banner";
-import { IconWallet, IconArrowUp, IconArrowDown, IconPiggyBank } from "../components/icons";
+import { IconWallet, IconArrowUp, IconArrowDown, IconPiggyBank, IconRepeat } from "../components/icons";
 
 const COLORS = ["#7c3aed", "#0d9488", "#d97706", "#a78bfa", "#3b82f6", "#fbbf24", "#db2777"];
 
@@ -31,6 +31,23 @@ function Dashboard() {
   const [byCategory, setByCategory] = useState([]);
   const [trend, setTrend] = useState([]);
   const [recent, setRecent] = useState([]);
+  const [upcoming, setUpcoming] = useState(null);
+
+  // Loaded separately so a problem here never blanks the whole dashboard.
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get("/recurring")
+      .then((res) => {
+        if (cancelled) return;
+        const items = res.data.items;
+        setUpcoming({ any: items.length > 0, soon: items.filter((i) => i.daysUntil <= 14).slice(0, 4) });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -244,6 +261,40 @@ function Dashboard() {
           </div>
         </div>
       </div>
+
+      {upcoming?.any && (
+        <div className="panel" style={{ marginTop: 24 }}>
+          <div className="panel-head">
+            <h2>Coming up</h2>
+            <Link className="link-arrow" to="/recurring">
+              All recurring →
+            </Link>
+          </div>
+          {upcoming.soon.length === 0 ? (
+            <p className="muted-note">Nothing due in the next two weeks.</p>
+          ) : (
+            <ul className="activity-list">
+              {upcoming.soon.map((item) => (
+                <li className="activity-item" key={item.id}>
+                  <span className={`activity-icon ${item.type === "INCOME" ? "income" : "expense"}`}>
+                    <IconRepeat width={16} height={16} />
+                  </span>
+                  <div className="activity-desc">
+                    <strong>{item.name}</strong>
+                    <span className={item.overdue ? "recurring-late" : ""}>
+                      {dueLabel(item.daysUntil)} · {item.cadenceLabel}
+                    </span>
+                  </div>
+                  <span className={item.type === "INCOME" ? "amount-positive" : "amount-negative"}>
+                    {item.type === "INCOME" ? "+" : "-"}
+                    {formatMoney(item.amount, currency)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       <div className="panel" style={{ marginTop: 24 }}>
         <div className="panel-head">
