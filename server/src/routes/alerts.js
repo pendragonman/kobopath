@@ -123,6 +123,26 @@ alertsRouter.put(
   })
 );
 
+// Undo: removes an alert and the transaction it created, so the same
+// message can be shared again later if needed.
+alertsRouter.delete(
+  "/:id",
+  asyncHandler(async (req, res) => {
+    try {
+      const alert = await prisma.bankAlert.findFirst({ where: { id: req.params.id, userId: req.userId } });
+      if (!alert) return res.status(404).json({ error: "Alert not found" });
+      const createdHere = alert.status === "imported" && alert.transactionId;
+      await prisma.$transaction([
+        ...(createdHere ? [prisma.transaction.deleteMany({ where: { id: alert.transactionId, userId: req.userId } })] : []),
+        prisma.bankAlert.delete({ where: { id: alert.id } }),
+      ]);
+      res.status(204).end();
+    } catch (err) {
+      return notReady(res, err);
+    }
+  })
+);
+
 const pasteLimiter = rateLimit({
   keyPrefix: "alert-paste",
   windowMs: 15 * 60 * 1000,

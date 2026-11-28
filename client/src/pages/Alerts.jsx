@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { formatMoney } from "../format";
 import Banner from "../components/Banner";
 import { useToast } from "../components/Toast";
+import { canPromptInstall, isInstalled, isIOS, onInstallChange, promptInstall } from "../share";
 
 const STATUS = {
   imported: { label: "Added", tone: "ok" },
@@ -12,6 +13,53 @@ const STATUS = {
   ignored: { label: "Not a transaction", tone: "muted" },
   failed: { label: "Couldn’t read", tone: "warn" },
 };
+
+// The easy path for everyone: install KoboPath once, then long-press a bank
+// SMS → Share → KoboPath. (Android; iPhones can paste instead.)
+function ShareCard() {
+  const [, refresh] = useState(0);
+  useEffect(() => onInstallChange(() => refresh((n) => n + 1)), []);
+  const installed = isInstalled();
+  const ios = isIOS();
+
+  return (
+    <section className="panel alerts-card alerts-share">
+      <h2 className="panel-title">Easiest: share your bank SMS</h2>
+      {ios ? (
+        <p className="muted">
+          On iPhone, sharing to KoboPath isn’t available yet. Copy the SMS and paste it below
+          instead; it takes a few seconds.
+        </p>
+      ) : (
+        <ol className="share-steps">
+          <li>
+            <strong>Add KoboPath to your phone</strong> (one time).
+            {installed ? (
+              <span className="share-done"> ✓ Done</span>
+            ) : canPromptInstall() ? (
+              <div>
+                <button type="button" className="btn btn-primary btn-small" onClick={promptInstall}>
+                  Add KoboPath to my phone
+                </button>
+              </div>
+            ) : (
+              <span className="muted">
+                {" "}
+                In Chrome, tap <strong>⋮</strong> (top right), then <strong>Add to Home screen</strong>{" "}
+                or <strong>Install app</strong>.
+              </span>
+            )}
+          </li>
+          <li>
+            When your bank sends an SMS, <strong>press and hold it</strong>, tap{" "}
+            <strong>Share</strong>, then choose <strong>KoboPath</strong>.
+          </li>
+          <li>That’s it. KoboPath adds it and shows you what it recorded.</li>
+        </ol>
+      )}
+    </section>
+  );
+}
 
 function Alerts() {
   const { user } = useAuth();
@@ -115,8 +163,8 @@ function Alerts() {
     <div className="alerts-page">
       <h1 className="page-title">Bank alerts</h1>
       <p className="page-intro">
-        Let your bank’s alerts record your spending for you. Forward alert emails once and every
-        debit or credit is added automatically, or paste an SMS alert below.
+        Let your bank’s alerts record your spending for you. The easiest way: when a bank SMS
+        arrives, share it to KoboPath with one tap.
       </p>
 
       <Banner>{error}</Banner>
@@ -124,22 +172,76 @@ function Alerts() {
 
       {data && (
         <>
+          <ShareCard />
+
+          <form className="panel alerts-card" onSubmit={readPasted}>
+            <h2 className="panel-title">Paste an alert</h2>
+            <p className="muted">
+              Copy a bank SMS or email alert and paste it below. It looks something like:{" "}
+              <code>Debit Amt:NGN5,000.00 Des:TRF TO TOLU Date:27/11/2026</code>
+            </p>
+            <textarea
+              className="alerts-paste"
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                setPreview(null);
+              }}
+              rows={5}
+              placeholder="Paste your alert here…"
+              maxLength={5000}
+              aria-label="Alert text"
+            />
+            {pasteError && (
+              <div className="banner banner-error" role="alert" style={{ marginBottom: 0 }}>
+                {pasteError}
+              </div>
+            )}
+            {preview && (
+              <div className="alerts-preview">
+                <span className={preview.type === "INCOME" ? "amount-positive" : "amount-negative"}>
+                  {preview.type === "INCOME" ? "+" : "−"}
+                  {formatMoney(preview.amount, currency)}
+                </span>
+                <span>{preview.description || "No description"}</span>
+                <span className="muted small">
+                  {new Date(preview.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} ·{" "}
+                  {preview.category}
+                  {preview.readBy === "ai" && " · read by AI"}
+                </span>
+              </div>
+            )}
+            <div className="settings-actions">
+              {!preview ? (
+                <button type="submit" className="btn btn-secondary" disabled={busy === "read" || text.trim().length < 10}>
+                  {busy === "read" ? "Reading…" : "Read alert"}
+                </button>
+              ) : (
+                <button type="button" className="btn btn-primary" onClick={addPasted} disabled={busy === "add"}>
+                  {busy === "add" ? "Adding…" : "Add transaction"}
+                </button>
+              )}
+            </div>
+          </form>
+
+          <details className="panel alerts-card alerts-advanced">
+            <summary className="panel-title">Advanced: forward alert emails automatically</summary>
+            <p className="muted small">
+              For people comfortable with Gmail settings. Sharing SMS alerts (above) is easier.
+            </p>
           {data.demo ? (
-            <Banner tone="info">
-              Email forwarding is available on your own account. In the demo, try pasting an alert
-              below.
-            </Banner>
+            <p className="muted">Email forwarding is available on your own account.</p>
           ) : !data.emailConfigured ? (
-            <section className="panel alerts-card">
+            <div className="alerts-advanced-body">
               <h2 className="panel-title">Automatic email alerts aren’t switched on yet</h2>
               <p className="muted">
                 Receiving forwarded emails needs an inbound email service connected to KoboPath.
                 Once it’s set up, your private forwarding address appears here. You can paste alerts
                 in the meantime.
               </p>
-            </section>
+            </div>
           ) : (
-            <section className="panel alerts-card">
+            <div className="alerts-advanced-body">
               <h2 className="panel-title">Your private forwarding address</h2>
               <div className="alerts-address">
                 <code>{data.address}</code>
@@ -197,58 +299,9 @@ function Alerts() {
                   ))}
                 </select>
               </label>
-            </section>
-          )}
-
-          <form className="panel alerts-card" onSubmit={readPasted}>
-            <h2 className="panel-title">Paste an alert</h2>
-            <p className="muted">
-              Copy a bank SMS or email alert and paste it below. It looks something like:{" "}
-              <code>Debit Amt:NGN5,000.00 Des:TRF TO TOLU Date:27/11/2026</code>
-            </p>
-            <textarea
-              className="alerts-paste"
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value);
-                setPreview(null);
-              }}
-              rows={5}
-              placeholder="Paste your alert here…"
-              maxLength={5000}
-              aria-label="Alert text"
-            />
-            {pasteError && (
-              <div className="banner banner-error" role="alert" style={{ marginBottom: 0 }}>
-                {pasteError}
-              </div>
-            )}
-            {preview && (
-              <div className="alerts-preview">
-                <span className={preview.type === "INCOME" ? "amount-positive" : "amount-negative"}>
-                  {preview.type === "INCOME" ? "+" : "−"}
-                  {formatMoney(preview.amount, currency)}
-                </span>
-                <span>{preview.description || "No description"}</span>
-                <span className="muted small">
-                  {new Date(preview.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} ·{" "}
-                  {preview.category}
-                  {preview.readBy === "ai" && " · read by AI"}
-                </span>
-              </div>
-            )}
-            <div className="settings-actions">
-              {!preview ? (
-                <button type="submit" className="btn btn-secondary" disabled={busy === "read" || text.trim().length < 10}>
-                  {busy === "read" ? "Reading…" : "Read alert"}
-                </button>
-              ) : (
-                <button type="button" className="btn btn-primary" onClick={addPasted} disabled={busy === "add"}>
-                  {busy === "add" ? "Adding…" : "Add transaction"}
-                </button>
-              )}
             </div>
-          </form>
+          )}
+          </details>
 
           <section className="panel alerts-card">
             <div className="panel-head">
