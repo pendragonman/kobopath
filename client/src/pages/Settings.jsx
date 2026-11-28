@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { useToast } from "../components/Toast";
 import Avatar from "../components/Avatar";
+import { themeOrigin } from "../themeOrigin";
 import {
   IconUser,
   IconPalette,
@@ -223,7 +224,7 @@ function Settings() {
                 role="radio"
                 aria-checked={theme === value}
                 className={`segmented-option${theme === value ? " is-active" : ""}`}
-                onClick={() => setTheme(value)}
+                onClick={(event) => setTheme(value, themeOrigin(event.currentTarget))}
               >
                 <Icon />
                 <span>{label}</span>

@@ -2292,3 +2292,12 @@ html.theme-transition .segmented-option svg {
   text-align: center;
   color: var(--text);
 }
+
+/* Theme reveal: the browser snapshots the old and new page, and
+   ThemeContext grows a circle on the new one from the pressed button.
+   Turn off the default cross-fade so only the circle shows. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
