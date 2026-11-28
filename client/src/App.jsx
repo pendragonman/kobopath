@@ -20,6 +20,7 @@ import Categories from "./pages/Categories";
 import Recurring from "./pages/Recurring";
 import NetWorth from "./pages/NetWorth";
 import Alerts from "./pages/Alerts";
+import Share from "./pages/Share";
 import Landing from "./pages/Landing";
 import NotFound from "./pages/NotFound";
 import Privacy from "./pages/Privacy";
@@ -39,6 +40,7 @@ function App() {
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/terms" element={<Terms />} />
+            <Route path="/share" element={<Share />} />
             <Route
               path="/"
               element={

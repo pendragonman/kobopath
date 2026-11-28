@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { PENDING_SHARE_KEY } from "../share";
 import { useAuth } from "../context/AuthContext";
 import ThemeToggle from "./ThemeToggle";
 import Avatar from "./Avatar";
@@ -41,6 +42,17 @@ function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+
+  // Someone shared a bank SMS while logged out: finish adding it after login.
+  useEffect(() => {
+    let pending = null;
+    try {
+      pending = sessionStorage.getItem(PENDING_SHARE_KEY);
+    } catch {
+      // storage unavailable
+    }
+    if (pending) navigate(`/share?text=${encodeURIComponent(pending)}`, { replace: true });
+  }, [navigate]);
 
   function leaveDemoForSignup() {
     logout();

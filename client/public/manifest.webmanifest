@@ -1,7 +1,7 @@
 {
   "name": "KoboPath — Personal Finance Tracker",
   "short_name": "KoboPath",
-  "description": "Track spending, budgets and savings goals.",
+  "description": "Track spending, budgets and savings goals. Share a bank SMS to KoboPath to record it.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -9,10 +9,52 @@
   "theme_color": "#0a0a0a",
   "icons": [
     {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
+    }
+  ],
+  "id": "/",
+  "share_target": {
+    "action": "/share",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
+  "shortcuts": [
+    {
+      "name": "Paste a bank alert",
+      "short_name": "Add alert",
+      "url": "/alerts",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }
