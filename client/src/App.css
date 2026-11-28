@@ -3455,3 +3455,23 @@ html.theme-transition .segmented-option svg {
     animation-duration: 2s;
   }
 }
+
+.alerts-waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.alerts-waiting-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: alerts-pulse 1.2s ease-in-out infinite;
+}
+@keyframes alerts-pulse {
+  0%, 100% { opacity: 0.25; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alerts-waiting-dot { animation: none; }
+}
