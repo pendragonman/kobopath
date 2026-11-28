@@ -216,6 +216,7 @@ unlocks rules-based categorisation — none of which requires a partner.
 | 0.2 ✅ | **Login throttling** + security headers — *shipped `b4a45f7` (lockout + headers set by hand, no `helmet`)* | Basic brute-force protection | `server/src/index.js`, auth routes | Repeated failed logins are rate-limited per IP/email; `helmet`-style headers present | **S** |
 | 0.3 ✅ | **Privacy policy + terms** pages — *shipped: `/privacy` and `/terms`, linked from the landing footer, sign-up and Settings* | Required by NDPR and app stores | `client/src/pages/`, footer/nav links | Both pages reachable, linked from auth screens and Settings | **S** |
 | 0.4 ✅ | **Full account export** (JSON) alongside the CSV — *shipped: `GET /api/auth/me/export`, Settings → Your data → Download all data* | Portability = trust | `server/src/routes/auth.js` | One action downloads transactions, budgets, goals and profile as JSON | **S** |
+| 0.5 | **Dependency security updates** | `npm audit` flags high-severity advisories in `axios` (and its `follow-redirects`) and `react-router` in the client | `client/package.json` | `npm audit --omit=dev` clean on client and server; app smoke-tested after upgrading | **S** |
 
 ### Phase 1 — Data ingestion: statement import ⭐ *the wedge*
 
@@ -224,12 +225,14 @@ unlocks rules-based categorisation — none of which requires a partner.
 | 1.1 ✅ | **CSV import** with column mapper — *shipped `38b531f`* | Turns the app into something usable with real bank data; no vendor needed | `server/src/routes/imports.js`, `client/src/pages/Import.jsx`, `client/src/csv.js` | User uploads a CSV, maps date/amount/description/type columns, previews the parsed rows, and confirms | **L** |
 | 1.2 ✅ | **Duplicate detection** — *shipped `38b531f`* | Prevents double-counting on re-import | import route | Rows matching an existing transaction (same date + amount + normalised description) are flagged and skipped by default; the count is reported | **M** |
 | 1.3 ✅ | **Auto-categorisation rules** — *shipped `38b531f` (keyword match; managed on the Import page)* | Removes the biggest manual chore; foundation for everything later | `server/src/routes/`, client rules UI | User defines "if description contains X → category Y"; rules run on import with a visible match count and can be edited/deleted | **M** |
-| 1.4 | **PDF statement parsing** | Many Nigerian banks only offer PDF | import route | Text-based PDF statements parse into the same preview flow as CSV, with a clear error for scanned/image PDFs | **L** |
+| 1.4 | **PDF statement parsing** ⭐ *next for import* | Many Nigerian banks only offer PDF; it's the most-asked-for format after Excel | import route | Text-based PDF statements parse into the same preview flow as CSV, with a clear error for scanned/image PDFs. Today a PDF upload gets a clear "not supported yet" message | **L** |
+| 1.6 ✅ | **Excel statement import** — *shipped: `.xlsx` (read-excel-file, lazy-loaded), HTML-table `.xls` and Excel 2003 XML `.xls`; account-details lines above the headings are skipped; totals rows ignored. Legacy binary `.xls` gets a "re-save as .xlsx/CSV" message* | Banks send Excel more often than CSV | `client/src/spreadsheet.js`, `client/src/csv.js`, Import page | Upload a bank's Excel download and get the same preview → import flow as CSV | **M** |
+| 1.7 | **AI import assistant** | Statement layouts vary per bank; the column guesser and keyword rules can't cover them all | new server endpoint calling an LLM, Import page | For a file the heuristics can't map confidently, the assistant proposes the header row, column mapping and a category for each row; the user still reviews the preview before anything is saved. Only the rows being imported are sent, never the whole account | **L** `⛔ LLM token cost + privacy notice update` |
 | 1.5 ✅ | **Recurring detection + bills view** — *shipped: detection computed from history (`lib/recurring.js`), `RecurringDecision` stores confirm/dismiss, Recurring page + dashboard "Coming up"* | A top-3 retention feature everywhere; also powers reminders | new `Recurring` model, new page/panel | Recurring charges are detected from history and surfaced with next-due dates; user can confirm/dismiss a suggestion | **L** |
 
 > Dependency note: rules (1.3) shipped against the hardcoded category list. Once 2.2 (DB
 > categories) lands, `CategoryRule.category` should become a foreign key to `Category`.
-> The next ingestion items are 1.4 (PDF) and 1.5 (recurring).
+> Import order from here: 1.4 (PDF), then 1.7 (AI assistant for the layouts heuristics miss).
 
 ### Phase 2 — Data model: accounts, categories, merchants
 
@@ -298,7 +301,8 @@ unlocks rules-based categorisation — none of which requires a partner.
 | # | Item | Why | Effort |
 |---|---|---|---|
 | 7.1 | **Bank aggregation** via Mono/Okra (NG) or Plaid (intl) | Automatic ingestion — the category standard | **XL** `⛔ per-connection fees + data-protection compliance` |
-| 7.2 | **AI categorisation & NL search** | Monarch/Copilot territory | **L** `⛔ token cost; a rules engine covers ~80% free` |
+| 7.2 | **AI categorisation & NL search** | Monarch/Copilot territory. Overlaps with 1.7: one AI service can power both | **L** `⛔ token cost; a rules engine covers ~80% free` |
+| 7.3 | **AI money assistant (chat)** — ask "how much did I spend on food last month?", "can I afford a ₦300k phone in March?", "why is my balance lower than usual?" | Turns reports into answers; strong retention and a natural premium feature | **XL** `⛔ token cost, privacy notice update, guardrails (it explains your data, it doesn't give regulated financial advice)` |
 
 ---
 

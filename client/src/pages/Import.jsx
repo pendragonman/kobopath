@@ -4,7 +4,8 @@ import api from "../api";
 import { useAuth } from "../context/AuthContext";
 import { formatMoney } from "../format";
 import { useCategories } from "../context/CategoriesContext";
-import { detectDelimiter, parseCsv, guessMapping, buildRows, suggestUnsigned } from "../csv";
+import { guessMapping, buildRows, suggestUnsigned, findHeaderRow } from "../csv";
+import { readStatement, UnsupportedFileError } from "../spreadsheet";
 import Banner from "../components/Banner";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useToast } from "../components/Toast";
@@ -50,6 +51,7 @@ function Import() {
   const [applying, setApplying] = useState(false);
 
   const [upload, setUpload] = useState(null);
+  const [reading, setReading] = useState(false);
   const [fileError, setFileError] = useState("");
   const [accountId, setAccountId] = useState("");
   const [fallbackCategory, setFallbackCategory] = useState("Other");
@@ -84,7 +86,6 @@ function Import() {
 
   const mapping = upload?.mapping || {};
   const splitColumns = mapping.debit !== null && mapping.debit !== undefined;
-  const amountStyle = splitColumns ? "split" : "single";
   const unsigned = upload?.mapping.unsigned || "EXPENSE";
   const hasAmountSource = [mapping.amount, mapping.debit, mapping.credit].some(
     (index) => index !== null && index !== undefined
@@ -123,26 +124,33 @@ function Import() {
     resetOutputs();
     if (!file) return;
 
+    setReading(true);
     try {
-      const text = await file.text();
-      const delimiter = detectDelimiter(text);
-      const table = parseCsv(text, delimiter);
+      const table = await readStatement(file);
+      // Skip any account-details lines above the real column headings.
+      const headerIndex = findHeaderRow(table);
+      const body = table.slice(headerIndex + 1);
 
-      if (table.length < 2) {
+      if (body.length < 1) {
         setUpload(null);
-        setFileError("That file needs a header row and at least one transaction.");
+        setFileError("We couldn’t find any transactions in that file. It needs a row of column headings followed by the transactions.");
         return;
       }
 
-      const headers = table[0].map((heading, index) => String(heading).trim() || `Column ${index + 1}`);
-      const unsignedDefault = upload
-        ? suggestUnsigned(upload.records, guessMapping(upload.headers).amount)
-        : "EXPENSE";
-      setUpload({ name: file.name, headers, records: table.slice(1), mapping: { ...guessMapping(headers), unsigned: unsignedDefault } });
-    } catch {
+      const headers = table[headerIndex].map((heading, index) => String(heading ?? "").trim() || `Column ${index + 1}`);
+      const mapping = guessMapping(headers);
+      // Based on this file's own amounts (it used to look at the previous upload).
+      const unsigned = suggestUnsigned(body, mapping.amount);
+      setUpload({ name: file.name, headers, records: body, skippedTop: headerIndex, mapping: { ...mapping, unsigned } });
+    } catch (err) {
       setUpload(null);
-      setFileError("We couldn’t read that file. Save it as CSV and try again.");
+      setFileError(
+        err instanceof UnsupportedFileError
+          ? err.message
+          : "We couldn’t read that file. Try saving it as .xlsx or CSV and upload it again."
+      );
     } finally {
+      setReading(false);
       event.target.value = "";
     }
   }
@@ -392,14 +400,21 @@ function Import() {
         </div>
 
         <p className="muted">
-          Export a statement from your bank or wallet app, then choose the file. Nothing is saved
-          until you look the preview over and press import.
+          Download a statement from your bank or wallet app as <strong>Excel (.xlsx)</strong> or{" "}
+          <strong>CSV</strong>, then choose the file. Nothing is saved until you look the preview
+          over and press import.
         </p>
 
         <label className="import-field">
-          <span>CSV file</span>
-          <input type="file" accept=".csv,text/csv" onChange={handleFile} />
+          <span>Statement file</span>
+          <input
+            type="file"
+            accept=".csv,.xlsx,.xls,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+            onChange={handleFile}
+            disabled={reading}
+          />
         </label>
+        {reading && <p className="muted">Reading your statement…</p>}
 
         <Banner>{fileError}</Banner>
 
@@ -408,6 +423,8 @@ function Import() {
             <p className="import-file">
               <strong>{upload.name}</strong> · {upload.records.length} row
               {upload.records.length === 1 ? "" : "s"} read
+              {upload.skippedTop > 0 &&
+                ` · skipped ${upload.skippedTop} line${upload.skippedTop === 1 ? "" : "s"} of account details at the top`}
               {parsed.badDates.length > 0 && ` · ${parsed.badDates.length} with an unreadable date`}
               {parsed.skipped > 0 && ` · ${parsed.skipped} without an amount`}
             </p>
