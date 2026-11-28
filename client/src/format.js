@@ -42,3 +42,12 @@ export function notInFuture(year) {
   const now = new Date();
   return (item) => year < now.getFullYear() || item.month <= now.getMonth() + 1;
 }
+
+// "Today", "Tomorrow", "In 5 days", "2 days late" for a recurring payment.
+export function dueLabel(daysUntil) {
+  if (daysUntil === 0) return "Today";
+  if (daysUntil === 1) return "Tomorrow";
+  if (daysUntil > 1) return `In ${daysUntil} days`;
+  const late = Math.abs(daysUntil);
+  return `${late} day${late === 1 ? "" : "s"} late`;
+}

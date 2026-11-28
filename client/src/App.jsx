@@ -17,6 +17,7 @@ import Goals from "./pages/Goals";
 import Reports from "./pages/Reports";
 import Settings from "./pages/Settings";
 import Categories from "./pages/Categories";
+import Recurring from "./pages/Recurring";
 import Landing from "./pages/Landing";
 import NotFound from "./pages/NotFound";
 import Privacy from "./pages/Privacy";
@@ -49,6 +50,7 @@ function App() {
               <Route path="transactions" element={<Transactions />} />
               <Route path="import" element={<Import />} />
               <Route path="budgets" element={<Budgets />} />
+              <Route path="recurring" element={<Recurring />} />
               <Route path="categories" element={<Categories />} />
               <Route path="goals" element={<Goals />} />
               <Route path="reports" element={<Reports />} />
