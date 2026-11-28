@@ -209,7 +209,13 @@ function Settings() {
           <SectionHead Icon={IconPalette} tone="violet" title="Appearance">
             Pick a theme, or follow your device’s setting.
           </SectionHead>
-          <div className="segmented" role="radiogroup" aria-label="Theme">
+          <div
+            className="segmented"
+            role="radiogroup"
+            aria-label="Theme"
+            style={{ "--active-index": Math.max(0, THEMES.findIndex((t) => t.value === theme)) }}
+          >
+            <span className="segmented-thumb" aria-hidden="true" />
             {THEMES.map(({ value, label, Icon }) => (
               <button
                 key={value}
