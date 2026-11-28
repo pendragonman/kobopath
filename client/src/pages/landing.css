@@ -1211,7 +1211,8 @@
 
 .lp-footer-links {
   display: inline-flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
 }
 
 .lp-footer-links a {

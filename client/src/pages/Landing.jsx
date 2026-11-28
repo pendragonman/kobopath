@@ -700,6 +700,8 @@ function Landing() {
           <span className="lp-footer-links">
             <Link to="/login">Log in</Link>
             <Link to="/signup">Sign up</Link>
+            <Link to="/privacy">Privacy</Link>
+            <Link to="/terms">Terms</Link>
           </span>
         </div>
         <div className="lp-footer-wordmark" aria-hidden="true">KoboPath</div>
