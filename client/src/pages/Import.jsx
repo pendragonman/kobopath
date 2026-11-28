@@ -9,6 +9,7 @@ import { readStatement, UnsupportedFileError } from "../spreadsheet";
 import Banner from "../components/Banner";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useToast } from "../components/Toast";
+import { IconSparkle } from "../components/icons";
 
 const CHUNK = 500;
 const PREVIEW_LIMIT = 2000;
@@ -60,9 +61,20 @@ function Import() {
   const [importError, setImportError] = useState("");
   const [importing, setImporting] = useState(false);
   const [result, setResult] = useState(null);
+  // AI assistant: availability, per-row category choices (index in
+  // parsed.rows → category), and what it last did.
+  const [ai, setAi] = useState({ enabled: false, demo: false });
+  const [choices, setChoices] = useState({});
+  const [aiBusy, setAiBusy] = useState("");
+  const [aiNote, setAiNote] = useState("");
 
   useEffect(() => {
     let cancelled = false;
+
+    api
+      .get("/ai/status")
+      .then((res) => !cancelled && setAi(res.data))
+      .catch(() => {});
 
     Promise.all([api.get("/rules"), api.get("/accounts")])
       .then(([rulesRes, accountsRes]) => {
@@ -96,6 +108,89 @@ function Import() {
     setPreview(null);
     setResult(null);
     setImportError("");
+    setChoices({});
+    setAiNote("");
+  }
+
+  // Rows as sent to the server, carrying any category picked in the preview.
+  const withChoices = (rows, offset = 0) =>
+    rows.map((row, i) => (choices[offset + i] ? { ...row, category: choices[offset + i].category } : row));
+
+  // Cells sent to the AI for layout detection: Dates as text, numbers kept.
+  const aiCell = (cell) =>
+    cell instanceof Date ? cell.toISOString().slice(0, 10) : typeof cell === "number" ? cell : cell == null ? null : String(cell);
+
+  async function aiReadLayout() {
+    setAiBusy("map");
+    setFileError("");
+    try {
+      const res = await api.post("/ai/map", { rows: upload.table.slice(0, 30).map((r) => r.slice(0, 20).map(aiCell)) });
+      const m = res.data;
+      const headerRow = Math.min(m.headerRow, upload.table.length - 2);
+      const headers = upload.table[headerRow].map((h, i) => String(h ?? "").trim() || `Column ${i + 1}`);
+      const split = m.debit !== null || m.credit !== null;
+      setUpload((current) => ({
+        ...current,
+        headers,
+        records: current.table.slice(headerRow + 1),
+        skippedTop: headerRow,
+        mapping: {
+          date: m.date,
+          description: m.description,
+          amount: split ? null : m.amount,
+          debit: split ? m.debit : null,
+          credit: split ? m.credit : null,
+          type: m.type,
+          unsigned: m.unsigned,
+        },
+      }));
+      resetOutputs();
+      setAiNote("The AI assistant picked the columns below. Check them before previewing.");
+    } catch (err) {
+      setFileError(err.response?.data?.error || "The AI assistant couldn’t read that file.");
+    } finally {
+      setAiBusy("");
+    }
+  }
+
+  async function aiSortCategories() {
+    setAiBusy("sort");
+    setImportError("");
+    try {
+      const next = {};
+      let aiCount = 0;
+      let ruleCount = 0;
+      for (let start = 0; start < parsed.rows.length; start += CHUNK) {
+        const batch = parsed.rows.slice(start, start + CHUNK);
+        const res = await api.post("/ai/categorize", {
+          rows: batch.map((r) => ({ description: r.description || "", type: r.type, amount: r.amount })),
+          fallbackCategory,
+        });
+        res.data.items.forEach((item, i) => {
+          if (item.source === "ai") {
+            next[start + i] = { category: item.category, by: "ai" };
+            aiCount += 1;
+          } else if (item.source === "rule") {
+            ruleCount += 1;
+          }
+        });
+      }
+      // Anything you picked by hand stays as you picked it.
+      setChoices((current) => {
+        const merged = { ...next };
+        for (const [key, value] of Object.entries(current)) if (value.by === "you") merged[key] = value;
+        return merged;
+      });
+      setAiNote(
+        `The AI assistant sorted ${aiCount} row${aiCount === 1 ? "" : "s"}` +
+          (ruleCount ? `; your rules handled ${ruleCount}` : "") +
+          ". Change any category below before importing."
+      );
+    } catch (err) {
+      setImportError(err.response?.data?.error || "The AI assistant couldn’t sort these rows.");
+    } finally {
+      setAiBusy("");
+    }
   }
 
   function updateMapping(patch) {
@@ -141,7 +236,7 @@ function Import() {
       const mapping = guessMapping(headers);
       // Based on this file's own amounts (it used to look at the previous upload).
       const unsigned = suggestUnsigned(body, mapping.amount);
-      setUpload({ name: file.name, headers, records: body, skippedTop: headerIndex, mapping: { ...mapping, unsigned } });
+      setUpload({ name: file.name, table, headers, records: body, skippedTop: headerIndex, mapping: { ...mapping, unsigned } });
     } catch (err) {
       setUpload(null);
       setFileError(
@@ -214,7 +309,7 @@ function Import() {
     setPreviewing(true);
     try {
       const res = await api.post("/import", {
-        rows: parsed.rows.slice(0, PREVIEW_LIMIT),
+        rows: withChoices(parsed.rows.slice(0, PREVIEW_LIMIT)),
         accountId: accountId || null,
         fallbackCategory,
         dryRun: true,
@@ -234,7 +329,7 @@ function Import() {
 
     const batches = [];
     for (let i = 0; i < parsed.rows.length; i += CHUNK) {
-      batches.push(parsed.rows.slice(i, i + CHUNK));
+      batches.push(withChoices(parsed.rows.slice(i, i + CHUNK), i));
     }
 
     try {
@@ -391,7 +486,7 @@ function Import() {
 
       <div className="panel" style={{ marginTop: 24 }}>
         <div className="panel-head">
-          <h2>Import a CSV</h2>
+          <h2>Import a statement</h2>
           {accounts.length > 0 && (
             <Link className="link-arrow" to="/accounts">
               Accounts →
@@ -428,6 +523,21 @@ function Import() {
               {parsed.badDates.length > 0 && ` · ${parsed.badDates.length} with an unreadable date`}
               {parsed.skipped > 0 && ` · ${parsed.skipped} without an amount`}
             </p>
+
+            {ai.enabled && (
+              <div className={`ai-callout${!mappingReady || parsed.rows.length === 0 ? " is-needed" : ""}`}>
+                <span>
+                  {!mappingReady || parsed.rows.length === 0
+                    ? "Couldn’t work out this statement’s columns?"
+                    : "Columns look wrong?"}
+                </span>
+                <button type="button" className="btn btn-secondary btn-small" onClick={aiReadLayout} disabled={Boolean(aiBusy)}>
+                  <IconSparkle width={15} height={15} />
+                  {aiBusy === "map" ? "Reading…" : "Let AI read the columns"}
+                </button>
+              </div>
+            )}
+            {aiNote && <p className="ai-note">{aiNote}</p>}
 
             <div className="import-map">
               <ColumnSelect
@@ -542,6 +652,18 @@ function Import() {
                   {preview.total > PREVIEW_LIMIT && ` · showing the first ${PREVIEW_LIMIT} of ${preview.total}`}
                 </p>
 
+                {ai.enabled ? (
+                  <div className="ai-callout">
+                    <span>Let AI pick categories for rows your rules don’t cover.</span>
+                    <button type="button" className="btn btn-secondary btn-small" onClick={aiSortCategories} disabled={Boolean(aiBusy)}>
+                      <IconSparkle width={15} height={15} />
+                      {aiBusy === "sort" ? "Sorting…" : "Sort categories with AI"}
+                    </button>
+                  </div>
+                ) : (
+                  ai.demo && <p className="muted">Sorting categories with AI is available on your own account.</p>
+                )}
+
                 <div className="table-wrap">
                   <table>
                     <thead>
@@ -562,8 +684,26 @@ function Import() {
                             {formatMoney(row.amount, currency)}
                           </td>
                           <td>
-                            {row.category}
-                            {row.matchedBy && <span className="badge">“{row.matchedBy}”</span>}
+                            {row.duplicate ? (
+                              row.category
+                            ) : (
+                              <select
+                                className="row-category"
+                                aria-label={`Category for ${row.description || "this row"}`}
+                                value={choices[index]?.category ?? row.category}
+                                onChange={(event) =>
+                                  setChoices((current) => ({ ...current, [index]: { category: event.target.value, by: "you" } }))
+                                }
+                              >
+                                {namesFor(row.type, choices[index]?.category ?? row.category).map((name) => (
+                                  <option key={name} value={name}>
+                                    {name}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                            {choices[index]?.by === "ai" && <span className="badge badge-ai">AI</span>}
+                            {!choices[index] && row.matchedBy && <span className="badge">“{row.matchedBy}”</span>}
                             {row.duplicate && <span className="badge">Already recorded</span>}
                           </td>
                         </tr>

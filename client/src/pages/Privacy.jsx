@@ -133,6 +133,14 @@ const sections = [
             serves the fonts the app uses (your browser requests them from Google, which sees
             your IP address).
           </li>
+          <li>
+            <strong>Anthropic</strong> provides the optional AI assistant on the Import page.
+            Only when you press <em>Let AI read the columns</em> or{" "}
+            <em>Sort categories with AI</em> do we send it, respectively, the first rows of that
+            file or the description, direction and amount of the rows being imported. Long
+            numbers such as account and reference numbers are masked before sending. Nothing else
+            from your account is sent, and the AI isn’t used in the demo.
+          </li>
         </ul>
         <p>
           These providers may store or process data outside Nigeria, including in the United

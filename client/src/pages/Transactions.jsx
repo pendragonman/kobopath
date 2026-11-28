@@ -310,7 +310,7 @@ function Transactions() {
         </p>
       )}
 
-      <div className="table-wrap">
+      <div className="table-wrap has-mobile-cards">
         <table className="table">
           <thead>
             <tr>
