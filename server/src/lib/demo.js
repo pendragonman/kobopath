@@ -9,6 +9,8 @@ import prisma from "./prisma.js";
 // person or receive mail.
 export const DEMO_EMAIL_DOMAIN = "demo.kobopath.invalid";
 export const DEMO_TTL_HOURS = 24;
+// Months of history, including the current one, so yearly charts have shape.
+const HISTORY_MONTHS = 9;
 
 export function isDemoEmail(email) {
   return typeof email === "string" && email.endsWith(`@${DEMO_EMAIL_DOMAIN}`);
@@ -85,15 +87,19 @@ export async function createDemoUser() {
   const add = (type, amount, category, description, date, account) =>
     rows.push({ userId: user.id, type, amount, category, description, date, accountId: accountIds[account] });
 
-  // Roughly three months of history, ending today.
-  const start = new Date(today.getFullYear(), today.getMonth() - 2, 1);
+  // HISTORY_MONTHS of history, ending today.
+  const start = new Date(today.getFullYear(), today.getMonth() - (HISTORY_MONTHS - 1), 1);
+  // A pay rise four months ago gives the income line some movement.
+  const raiseFrom = new Date(today.getFullYear(), today.getMonth() - 3, 1);
   const days = Math.round((today - start) / 86400000);
 
   for (let offset = 0; offset <= days; offset += 1) {
     const date = dayAt(start, offset);
     const dayOfMonth = date.getDate();
 
-    if (dayOfMonth === 25) add("INCOME", 210000, "Salary", "Salary — Paystack", date, "bank");
+    if (dayOfMonth === 25) {
+      add("INCOME", date >= raiseFrom ? 210000 : 185000, "Salary", "Salary — Paystack", date, "bank");
+    }
     if (dayOfMonth === 14 && date.getMonth() % 2 === 0) {
       add("INCOME", 65000, "Freelance", "Logo design — client invoice", date, "bank");
     }
@@ -118,7 +124,7 @@ export async function createDemoUser() {
     { day: 1, amount: 60000, description: "Wallet top-up", from: bank.id, to: wallet.id },
     { day: 2, amount: 15000, description: "ATM withdrawal", from: bank.id, to: cash.id },
   ];
-  for (let month = 0; month < 3; month += 1) {
+  for (let month = 0; month < HISTORY_MONTHS; month += 1) {
     for (const transfer of transfers) {
       const date = new Date(start.getFullYear(), start.getMonth() + month, transfer.day, 12);
       if (date > today) continue;

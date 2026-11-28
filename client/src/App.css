@@ -725,14 +725,16 @@
 /* Stat cards */
 .stat-cards {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* minmax(0, 1fr) lets columns shrink below their content, so long amounts
+     can't push the grid wider than a phone screen. */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 28px;
 }
 
 @media (max-width: 900px) {
   .stat-cards {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -770,7 +772,8 @@
 }
 
 .stat-card-value {
-  font-size: 24px;
+  font-size: clamp(17px, 5vw, 24px);
+  overflow-wrap: anywhere;
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--text-h);
@@ -839,6 +842,14 @@
 
 .recharts-legend-item-text {
   color: var(--text) !important;
+}
+
+/* Tapping a chart focuses its SVG, and browsers draw a square focus box
+   around it. Charts aren't keyboard-operable here (each has a text summary),
+   so that box is just noise. */
+.recharts-wrapper :focus,
+.recharts-surface:focus {
+  outline: none;
 }
 
 /* Filters */

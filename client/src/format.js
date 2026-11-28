@@ -35,3 +35,10 @@ export const MONTH_NAMES = [
   "November",
   "December",
 ];
+
+// Trend charts get all 12 months from the API. For the current year, drop the
+// months that haven't happened yet so the chart doesn't fall to zero at the end.
+export function notInFuture(year) {
+  const now = new Date();
+  return (item) => year < now.getFullYear() || item.month <= now.getMonth() + 1;
+}

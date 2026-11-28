@@ -16,11 +16,11 @@ import {
 } from "recharts";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
-import { formatMoney, formatCompact, MONTH_NAMES } from "../format";
+import { formatMoney, formatCompact, MONTH_NAMES, notInFuture } from "../format";
 import Banner from "../components/Banner";
 import { IconWallet, IconArrowUp, IconArrowDown, IconPiggyBank } from "../components/icons";
 
-const COLORS = ["#7c3aed", "#0d9488", "#d97706", "#a78bfa", "#2dd4bf", "#fbbf24", "#4c1d95"];
+const COLORS = ["#7c3aed", "#0d9488", "#d97706", "#a78bfa", "#3b82f6", "#fbbf24", "#db2777"];
 
 function Dashboard() {
   const { user } = useAuth();
@@ -51,7 +51,7 @@ function Dashboard() {
         setAccounts(accountsRes.data);
         setByCategory(categoryRes.data.items);
         setTrend(
-          trendRes.data.items.map((m) => ({
+          trendRes.data.items.filter(notInFuture(year)).map((m) => ({
             name: MONTH_NAMES[m.month - 1].slice(0, 3),
             Income: m.income,
             Expenses: m.expenses,
@@ -188,7 +188,10 @@ function Dashboard() {
                         }}
                       />
                     </Pie>
-                    <Tooltip formatter={(value) => formatMoney(value, currency)} />
+                    <Tooltip
+                      formatter={(value) => formatMoney(value, currency)}
+                      itemStyle={{ color: "var(--text-h)" }}
+                    />
                     <Legend />
                   </PieChart>
                 </ResponsiveContainer>
