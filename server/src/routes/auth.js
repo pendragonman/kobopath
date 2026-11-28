@@ -128,6 +128,9 @@ function toPublicUser(user) {
   };
 }
 
+// Emails must be awaited before responding: on Vercel the function can be
+// frozen as soon as the response is sent, which silently kills an in-flight
+// SMTP send. Returns whether the email actually went out.
 async function issueAndSendCode(user) {
   const code = generateCode();
   const expiry = new Date(Date.now() + 15 * 60 * 1000);
@@ -135,9 +138,13 @@ async function issueAndSendCode(user) {
     where: { id: user.id },
     data: { verificationCode: code, verificationCodeExpiry: expiry },
   });
-  sendVerificationEmail(user.email, user.name, code).catch((err) => {
-    console.error(`Failed to send verification email to ${user.email}:`, err);
-  });
+  try {
+    await sendVerificationEmail(user.email, user.name, code);
+    return true;
+  } catch (err) {
+    console.error("Failed to send verification email:", err);
+    return false;
+  }
 }
 
 router.post(
@@ -163,8 +170,8 @@ router.post(
       data: { name, email, passwordHash, emailVerified: false },
     });
 
-    await issueAndSendCode(user);
-    res.status(201).json({ needsVerification: true, email: user.email });
+    const emailSent = await issueAndSendCode(user);
+    res.status(201).json({ needsVerification: true, email: user.email, emailSent });
   })
 );
 
@@ -231,8 +238,8 @@ router.post(
     }
 
     if (!user.emailVerified) {
-      await issueAndSendCode(user);
-      return res.status(403).json({ needsVerification: true, email: user.email });
+      const emailSent = await issueAndSendCode(user);
+      return res.status(403).json({ needsVerification: true, email: user.email, emailSent });
     }
 
     const token = issueToken(user.id);
@@ -284,7 +291,12 @@ router.post(
       return res.json({ ok: true });
     }
 
-    await issueAndSendCode(user);
+    const emailSent = await issueAndSendCode(user);
+    if (!emailSent) {
+      return res.status(502).json({
+        error: "We couldn’t send the email just now. Please try again in a minute.",
+      });
+    }
     res.json({ ok: true });
   })
 );
@@ -320,9 +332,13 @@ router.post(
     const base = origin && origins.includes(origin) ? origin : origins[0];
     const link = `${base}/reset-password?token=${encodeURIComponent(token)}`;
 
-    sendPasswordResetEmail(user.email, user.name, link).catch((err) => {
-      console.error(`Failed to send password reset email to ${user.email}:`, err);
-    });
+    // Awaited for the same reason as verification codes. A failure is logged
+    // but not reported, so the response stays identical either way.
+    try {
+      await sendPasswordResetEmail(user.email, user.name, link);
+    } catch (err) {
+      console.error("Failed to send password reset email:", err);
+    }
 
     res.json({ ok: true });
   })

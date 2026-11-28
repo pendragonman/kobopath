@@ -7,9 +7,13 @@ function VerifyEmail() {
   const navigate = useNavigate();
   const location = useLocation();
   const email = location.state?.email;
+  // Older API responses don't include emailSent; treat missing as sent.
+  const sendFailed = location.state?.emailSent === false;
 
   const [code, setCode] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(
+    sendFailed ? "We couldn’t send your code. Tap “Resend code” to try again." : ""
+  );
   const [busy, setBusy] = useState(false);
   const [resent, setResent] = useState(false);
 
@@ -37,8 +41,8 @@ function VerifyEmail() {
     try {
       await resendCode(email);
       setResent(true);
-    } catch {
-      setError("Could not resend code, try again shortly");
+    } catch (err) {
+      setError(err.response?.data?.error || "Could not resend code, try again shortly");
     }
   }
 
@@ -47,8 +51,13 @@ function VerifyEmail() {
       <form className="auth-card" onSubmit={handleSubmit}>
         <h1>Check your email</h1>
         <p className="auth-subtitle">
-          We sent a 6-digit code to <strong>{email}</strong>
+          {sendFailed && !resent ? "Your account is created. Verify" : "We sent a 6-digit code to"}{" "}
+          <strong>{email}</strong>
+          {sendFailed && !resent ? " to finish." : ""}
         </p>
+        {!sendFailed && !error && (
+          <p className="auth-hint">Can’t see it? Check your spam or promotions folder.</p>
+        )}
 
         {error && <div className="auth-error">{error}</div>}
         {resent && <div className="auth-success">A new code was sent.</div>}

@@ -2285,3 +2285,10 @@ html.theme-transition .segmented-option svg {
   border-top: 1px solid var(--border);
   font-weight: 600;
 }
+
+.auth-hint {
+  margin: -6px 0 0;
+  font-size: 12.5px;
+  text-align: center;
+  color: var(--text);
+}
