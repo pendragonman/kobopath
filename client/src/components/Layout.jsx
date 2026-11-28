@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import ThemeToggle from "./ThemeToggle";
 import Avatar from "./Avatar";
 import { CategoriesProvider } from "../context/CategoriesContext";
+import Assistant from "./Assistant";
 import {
   IconOverview,
   IconWallet,
@@ -152,6 +153,7 @@ function Layout() {
         <CategoriesProvider>
           <Outlet />
         </CategoriesProvider>
+        <Assistant />
       </main>
     </div>
   );

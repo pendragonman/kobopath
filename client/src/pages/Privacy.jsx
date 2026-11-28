@@ -134,12 +134,14 @@ const sections = [
             your IP address).
           </li>
           <li>
-            <strong>Anthropic</strong> provides the optional AI assistant on the Import page.
-            Only when you press <em>Let AI read the columns</em> or{" "}
-            <em>Sort categories with AI</em> do we send it, respectively, the first rows of that
-            file or the description, direction and amount of the rows being imported. Long
-            numbers such as account and reference numbers are masked before sending. Nothing else
-            from your account is sent, and the AI isn’t used in the demo.
+            <strong>Anthropic</strong> provides the optional AI features. On the Import page, only
+            when you press <em>Let AI read the columns</em> or <em>Sort categories with AI</em> do
+            we send it the first rows of that file, or the description, direction and amount of
+            the rows being imported; long numbers such as account and reference numbers are masked
+            first. When you ask the money assistant a question, we send your question, the recent
+            messages in that chat, your first name and the figures needed to answer it (for
+            example account names and balances, category totals, or matching transactions). AI
+            features aren’t used in the demo.
           </li>
         </ul>
         <p>
