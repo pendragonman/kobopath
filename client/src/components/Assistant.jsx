@@ -32,6 +32,28 @@ function load() {
   }
 }
 
+// Web pages the answer drew on (when the assistant searched the web).
+function Sources({ items }) {
+  return (
+    <div className="assistant-sources">
+      <span className="assistant-sources-label">From the web</span>
+      {items.map((s) => {
+        let host = s.url;
+        try {
+          host = new URL(s.url).hostname.replace(/^www\./, "");
+        } catch {
+          // keep the raw url
+        }
+        return (
+          <a key={s.url} href={s.url} target="_blank" rel="noopener noreferrer" title={s.title}>
+            {host}
+          </a>
+        );
+      })}
+    </div>
+  );
+}
+
 // Plain text with "- " bullet lines; nothing is rendered as HTML.
 function Reply({ text }) {
   const blocks = [];
@@ -107,8 +129,11 @@ function Assistant() {
     setMessages(next);
     setBusy(true);
     try {
-      const res = await api.post("/ai/chat", { messages: recentHistory(next) });
-      setMessages((current) => [...current, { role: "assistant", content: res.data.reply }]);
+      const res = await api.post("/ai/chat", {
+        messages: recentHistory(next).map(({ role, content }) => ({ role, content })),
+      });
+      const sources = Array.isArray(res.data.sources) ? res.data.sources : [];
+      setMessages((current) => [...current, { role: "assistant", content: res.data.reply, ...(sources.length ? { sources } : {}) }]);
     } catch (err) {
       const status = err.response?.status;
       setError(
@@ -185,7 +210,7 @@ function Assistant() {
               <div className="assistant-messages" ref={listRef} aria-live="polite">
                 {messages.length === 0 && (
                   <div className="assistant-empty">
-                    <p>Ask about your spending, budgets, bills or savings. Answers come from your own KoboPath data.</p>
+                    <p>Ask about your spending, budgets, bills or savings. Answers come from your own KoboPath data, and it can check prices online, like “Can I afford a ₦45,000 phone?”</p>
                     <div className="assistant-chips">
                       {SUGGESTIONS.map((s) => (
                         <button key={s} type="button" className="assistant-chip" onClick={() => ask(s)}>
@@ -198,6 +223,7 @@ function Assistant() {
                 {messages.map((m, i) => (
                   <div key={i} className={`assistant-msg ${m.role}`}>
                     {m.role === "assistant" ? <Reply text={m.content} /> : <p>{m.content}</p>}
+                    {m.sources?.length > 0 && <Sources items={m.sources} />}
                   </div>
                 ))}
                 {busy && (

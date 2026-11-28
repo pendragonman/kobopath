@@ -155,8 +155,10 @@ const sections = [
             the rows being imported; long numbers such as account and reference numbers are masked
             first. When you ask the money assistant a question, we send your question, the recent
             messages in that chat, your first name and the figures needed to answer it (for
-            example account names and balances, category totals, or matching transactions). AI
-            features aren’t used in the demo.
+            example account names and balances, category totals, or matching transactions). To
+            answer questions about public prices, the assistant can search the web through
+            Anthropic; those searches contain only general words such as a product name, never
+            your name or financial details. AI features aren’t used in the demo.
           </li>
         </ul>
         <p>
