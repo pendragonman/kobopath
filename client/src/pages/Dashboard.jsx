@@ -128,7 +128,13 @@ function Dashboard() {
             <IconWallet />
           </span>
           <span className="stat-card-label">
-            {hasAccounts ? "Total across accounts" : "Total Balance"}
+            {hasAccounts ? (
+              <Link className="stat-link" to="/net-worth">
+                Net worth →
+              </Link>
+            ) : (
+              "Total Balance"
+            )}
           </span>
           <span className={statClass}>{statValue(totalBalance)}</span>
         </div>

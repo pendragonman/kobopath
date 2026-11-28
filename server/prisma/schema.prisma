@@ -21,6 +21,8 @@ enum AccountType {
   WALLET
   SAVINGS
   INVESTMENT
+  // Money owed (car loan, personal loan, BNPL). Balance is negative.
+  LOAN
 }
 
 model User {

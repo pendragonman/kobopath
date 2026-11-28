@@ -96,7 +96,7 @@ Deploys are automatic from `main`.
 | Automatic bank import | Core feature everywhere | ❌ none |
 | Statement import (CSV/OFX/PDF) | Table stakes | ⚠️ CSV only |
 | Multiple accounts + balances | First-class | ✅ accounts, balances, transfers |
-| Net worth / assets / liabilities | Yes (Monarch's pitch) | ❌ |
+| Net worth / assets / liabilities | Yes (Monarch's pitch) | ✅ |
 | Budget method depth | Envelopes, rollover, targets, safe-to-spend | ❌ flat monthly limits |
 | Debt / loan payoff planner | YNAB, PocketSmith | ❌ |
 | Recurring + subscription detection | Yes, all | ✅ detection + upcoming view (no reminders yet) |
@@ -245,7 +245,7 @@ unlocks rules-based categorisation — none of which requires a partner.
 
 | # | Item | Why | Effort |
 |---|---|---|---|
-| 2b.1 | **Net worth page** — assets/liabilities, balances over time | Monarch's headline feature; the reason people stay. The Accounts page already shows a total balance; liabilities (loans, credit cards owed) and history are what's missing | **L** |
+| 2b.1 ✅ | **Net worth page** — assets/liabilities, balances over time — *shipped: `GET /api/reports/net-worth`, Net worth page, `LOAN` account type* | Monarch's headline feature; the reason people stay. The Accounts page already shows a total balance; liabilities (loans, credit cards owed) and history are what's missing | **L** |
 | 2b.2 | **Reconciliation** — mark an account balance as correct (transfers already shipped in 2.1b) | Trust in the numbers | **M** |
 
 ### Phase 3 — Budgeting & planning depth

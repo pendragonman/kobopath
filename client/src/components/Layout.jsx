@@ -16,11 +16,13 @@ import {
   IconLogout,
   IconTag,
   IconRepeat,
+  IconTrend,
 } from "./icons";
 
 const links = [
   { to: "/", label: "Dashboard", end: true, Icon: IconOverview },
   { to: "/accounts", label: "Accounts", Icon: IconWallet },
+  { to: "/net-worth", label: "Net worth", Icon: IconTrend },
   { to: "/transactions", label: "Transactions", Icon: IconTransactions },
   { to: "/import", label: "Import", Icon: IconImport },
   { to: "/budgets", label: "Budgets", Icon: IconBudget },
