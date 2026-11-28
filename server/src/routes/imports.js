@@ -13,6 +13,8 @@ const rowSchema = z.object({
   description: z.string().max(200).optional().nullable(),
   amount: z.number().finite().positive().max(1e12),
   type: z.enum(["INCOME", "EXPENSE"]),
+  // Chosen in the preview (by hand or by the AI assistant); beats the rules.
+  category: z.string().trim().min(1).max(40).optional(),
 });
 
 const importSchema = z.object({
@@ -57,6 +59,7 @@ router.post(
         description: row.description?.trim() || null,
         amount: row.amount,
         type: row.type,
+        chosen: row.category || null,
       });
     }
 
@@ -83,8 +86,8 @@ router.post(
 
     for (const row of normalised) {
       const key = fingerprint(row.type, row.amount, row.description, day(row.date));
-      const rule = categorize(rules, row);
-      const category = rule?.category || fallbackCategory;
+      const rule = row.chosen ? null : categorize(rules, row);
+      const category = row.chosen || rule?.category || fallbackCategory;
 
       if (seen.has(key)) {
         duplicates += 1;

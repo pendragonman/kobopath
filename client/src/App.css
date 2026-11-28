@@ -1827,7 +1827,9 @@ html.theme-transition .segmented-option svg {
 }
 
 @media (max-width: 640px) {
-  .table-wrap {
+  /* Only tables that have a phone-sized card list instead (Transactions).
+     Other tables (Import preview, Reports) scroll sideways. */
+  .table-wrap.has-mobile-cards {
     display: none;
   }
 
@@ -2796,4 +2798,52 @@ html.theme-transition .segmented-option svg {
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
+}
+
+/* AI assistant on the Import page */
+.ai-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--accent-border);
+  background: var(--accent-bg);
+  font-size: 13px;
+  color: var(--text-h);
+}
+
+.ai-callout.is-needed {
+  border-style: solid;
+}
+
+.ai-callout .btn {
+  gap: 6px;
+}
+
+.ai-note {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.badge.badge-ai {
+  margin-left: 6px;
+  background: rgba(124, 58, 237, 0.14);
+  color: #8b5cf6;
+}
+
+.row-category {
+  max-width: 160px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 13px;
 }
