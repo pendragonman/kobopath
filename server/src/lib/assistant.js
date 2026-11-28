@@ -2,15 +2,33 @@ import Anthropic from "@anthropic-ai/sdk";
 import prisma from "./prisma.js";
 import { buildNetWorth } from "./netWorth.js";
 import { detectRecurring } from "./recurring.js";
-import { AiError } from "./ai.js";
+import { AiError, isOutOfCredit } from "./ai.js";
 
 // The AI money assistant (roadmap 7.3): answers questions about the signed-in
 // user's own money. Claude doesn't get a dump of the account; it calls the
 // read-only tools below, each scoped to req.userId, for exactly the figures a
 // question needs. Nothing here can change data.
 
-const CHAT_MODEL = () => process.env.AI_CHAT_MODEL || "claude-opus-5-5";
-const MAX_TOOL_ROUNDS = 8;
+const MAX_TOOL_ROUNDS = 6;
+// Vercel stops the function at maxDuration (60s, server/vercel.json); finish
+// well before that so the user always gets a JSON answer, never a cut-off.
+const DEADLINE_MS = 50_000;
+
+// Two tiers: everyday look-ups go to the fast, cheap model; questions that
+// need reasoning (affordability, planning, "why", "what if") go to the deep
+// one. AI_CHAT_MODEL, if set, forces one model for everything.
+const FAST_MODEL = () => process.env.AI_CHAT_MODEL || process.env.AI_CHAT_MODEL_FAST || "claude-haiku-5-5";
+const DEEP_MODEL = () => process.env.AI_CHAT_MODEL || process.env.AI_CHAT_MODEL_DEEP || "claude-opus-5-5";
+const DEEP_QUESTION =
+  /\b(afford|plan|planning|should i|advice|advise|why|what if|how (can|do|should) i|strategy|save (up )?for|pay (off|down)|debt|loan|invest|forecast|predict|project|compare|comparison|reduce|cut (down|back)|improve|recommend|on track to)\b/i;
+
+export function pickModel(question) {
+  const text = String(question || "");
+  return DEEP_QUESTION.test(text) || text.length > 180 ? DEEP_MODEL() : FAST_MODEL();
+}
+
+// Greetings and thanks don't need a model call at all.
+const SMALL_TALK = /^(hi+|hello|hey|hiya|good (morning|afternoon|evening)|thanks?|thank you|ok(ay)?|cool|nice)[\s!.,]*$/i;
 
 let client = null;
 const getClient = () => (client ||= new Anthropic({ maxRetries: 2, timeout: 120_000 }));
@@ -282,28 +300,60 @@ function systemPrompt(user) {
 // user's new question. Earlier assistant turns are plain text (their thinking
 // blocks are not resent), which the API accepts.
 export async function askAssistant(user, history) {
+  const question = history[history.length - 1].content;
+  const firstName = String(user.name || "").split(/\s+/)[0];
+  if (SMALL_TALK.test(question.trim())) {
+    return {
+      reply: /^(thanks?|thank you)/i.test(question.trim())
+        ? "You’re welcome! Ask me anything else about your money."
+        : `Hi${firstName ? ` ${firstName}` : ""}! Ask me about your spending, budgets, bills or savings. For example: “How much did I spend on food this month?”`,
+      used: [],
+      model: null,
+    };
+  }
+
+  const model = pickModel(question);
+  const deep = model === DEEP_MODEL() && model.includes("opus");
   const messages = history.map((m) => ({ role: m.role, content: m.content }));
   const used = new Set();
+  const started = Date.now();
 
   for (let step = 0; step < MAX_TOOL_ROUNDS; step += 1) {
+    const remaining = DEADLINE_MS - (Date.now() - started);
+    if (remaining < 5_000) {
+      throw new AiError("That question took too long to answer. Try asking something more specific.", 504);
+    }
+    const params = {
+      model,
+      max_tokens: 16000,
+      // Low effort for quick look-ups; more thinking only for deep questions.
+      output_config: { effort: deep ? "medium" : "low" },
+      system: systemPrompt(user),
+      tools: TOOLS,
+      messages,
+    };
     let response;
     try {
-      response = await getClient().beta.messages.create({
-        model: CHAT_MODEL(),
-        max_tokens: 16000,
-        output_config: { effort: "medium" },
-        // If the model declines on a safety classifier, the API retries the
-        // request on a suitable fallback model inside the same call.
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
-        system: systemPrompt(user),
-        tools: TOOLS,
-        messages,
-      });
+      const options = { timeout: remaining, maxRetries: 0 };
+      response = deep
+        ? // On Opus, a safety-classifier decline is retried on a fallback
+          // model inside the same call. (Haiku has no server-side fallback.)
+          await getClient().beta.messages.create(
+            { ...params, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" },
+            options
+          )
+        : await getClient().messages.create(params, options);
     } catch (err) {
+      if (err instanceof Anthropic.APIConnectionTimeoutError) {
+        throw new AiError("That question took too long to answer. Try asking something more specific.", 504);
+      }
       if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
         console.error("Assistant request rejected: check ANTHROPIC_API_KEY", err.status);
         throw new AiError("The assistant isn’t set up correctly. Check the API key on the server.", 503);
+      }
+      if (isOutOfCredit(err)) {
+        console.error("Assistant request refused: the Anthropic account is out of credit");
+        throw new AiError("The assistant is out of credit. Top up the Anthropic account to use it again.", 503);
       }
       if (err instanceof Anthropic.RateLimitError) throw new AiError("The assistant is busy right now. Try again in a minute.", 429);
       if (err instanceof Anthropic.APIError) {
@@ -346,7 +396,7 @@ export async function askAssistant(user, history) {
       .join("\n")
       .trim();
     if (!text) throw new AiError("The assistant didn’t give an answer. Try asking again.");
-    return { reply: text, used: [...used], truncated: response.stop_reason === "max_tokens" };
+    return { reply: text, used: [...used], model, truncated: response.stop_reason === "max_tokens" };
   }
 
   throw new AiError("That question needed too many lookups. Try asking something more specific.");
