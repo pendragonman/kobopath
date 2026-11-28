@@ -7,6 +7,7 @@ import { formatMoney, dueLabel } from "../format";
 import Banner from "../components/Banner";
 import { useToast } from "../components/Toast";
 import { IconRepeat, IconArrowUp, IconArrowDown } from "../components/icons";
+import Loader from "../components/Loader";
 
 function DateBadge({ date }) {
   const d = new Date(date);
@@ -128,7 +129,7 @@ function Recurring() {
         </Banner>
       )}
 
-      {!data && !error && <div className="page-loading">Looking for recurring payments…</div>}
+      {!data && !error && <Loader message="Looking for recurring payments…" />}
 
       {data && items.length === 0 && (
         <div className="panel empty-state">

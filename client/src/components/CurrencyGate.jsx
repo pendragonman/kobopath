@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
 import { setFx, SYMBOLS, CURRENCY_NAMES } from "../format";
+import Loader from "./Loader";
 
 // When the user views amounts in a currency other than the home currency,
 // load today's rate before showing any page, so no amount is ever shown in
@@ -38,7 +39,7 @@ function CurrencyGate({ children }) {
     };
   }, [base, display, wanted]);
 
-  if (state.key !== wanted) return <div className="page-loading">Getting today’s exchange rate…</div>;
+  if (state.key !== wanted) return <Loader message="Getting today’s exchange rate…" />;
 
   const baseSymbol = SYMBOLS[base] || base;
   const perUnit = state.rate ? 1 / state.rate : null;

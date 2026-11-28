@@ -15,6 +15,7 @@ import { useAuth } from "../context/AuthContext";
 import { formatMoney, formatCompact, MONTH_NAMES } from "../format";
 import Banner from "../components/Banner";
 import { IconTrend, IconWallet } from "../components/icons";
+import Loader from "../components/Loader";
 
 const TYPE_LABELS = {
   BANK: "Bank account",
@@ -95,7 +96,7 @@ function NetWorth() {
       </div>
     );
   }
-  if (!data) return <div className="page-loading">Adding things up…</div>;
+  if (!data) return <Loader message="Adding things up…" />;
 
   const assets = data.accounts.filter((a) => a.side === "asset" && a.balance > 0);
   const liabilities = data.accounts.filter((a) => a.side === "liability");

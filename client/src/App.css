@@ -760,12 +760,6 @@
   background: var(--border);
 }
 
-.page-loading {
-  padding: 40px;
-  text-align: center;
-  color: var(--text);
-}
-
 /* Page layout */
 .page-title {
   font-size: 26px;
