@@ -97,7 +97,7 @@ function Alerts() {
 
   // While Gmail's confirmation code is awaited, check by ourselves every 5 s
   // (for up to 10 minutes) so nobody has to keep tapping Refresh.
-  const waitingForCode = Boolean(data && data.emailConfigured && !data.demo && !data.gmailCode && !data.gmailLink);
+  const waitingForCode = Boolean(data && data.emailConfigured && !data.demo && !data.gmailCode && !data.gmailLink && !data.emailWorking);
   useEffect(() => {
     if (!waitingForCode) return undefined;
     const started = Date.now();
@@ -286,14 +286,17 @@ function Alerts() {
                 </li>
                 <li>
                   Gmail sends a confirmation to that address. It appears here:{" "}
-                  {data.gmailLink ? (
+                  {data.emailWorking ? (
+                    <span className="share-done">✓ Confirmed, alerts are arriving.</span>
+                  ) : data.gmailLink ? (
                     <>
                       <a className="btn btn-primary btn-small" href={data.gmailLink} target="_blank" rel="noopener noreferrer">
                         Confirm forwarding in Gmail
                       </a>{" "}
-                      Tap it and press <strong>Confirm</strong> on the page that opens, then go back to
-                      Gmail’s settings and refresh. Leave forwarding itself <strong>disabled</strong>, so
-                      only alerts are forwarded.
+                      Tap it and press <strong>Confirm</strong> on the page that opens. Leave forwarding
+                      itself <strong>disabled</strong>, so only alerts are forwarded.{" "}
+                      <span className="muted">Already confirmed? Skip to step 3; this changes to ✓ once your
+                      first alert arrives.</span>
                     </>
                   ) : data.gmailCode ? (
                     <>
