@@ -19,7 +19,7 @@ function Signup() {
     setBusy(true);
     try {
       const data = await signup(name, email, password);
-      navigate("/verify-email", { state: { email: data.email } });
+      navigate("/verify-email", { state: { email: data.email, emailSent: data.emailSent } });
     } catch (err) {
       setError(err.response?.data?.error || "Something went wrong");
     } finally {

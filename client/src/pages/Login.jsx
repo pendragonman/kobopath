@@ -21,7 +21,9 @@ function Login() {
       navigate("/");
     } catch (err) {
       if (err.response?.status === 403 && err.response.data?.needsVerification) {
-        navigate("/verify-email", { state: { email: err.response.data.email } });
+        navigate("/verify-email", {
+          state: { email: err.response.data.email, emailSent: err.response.data.emailSent },
+        });
         return;
       }
       setError(err.response?.data?.error || "Something went wrong");
