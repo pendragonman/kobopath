@@ -6,6 +6,7 @@ import { formatMoney } from "../format";
 import Banner from "../components/Banner";
 import { useToast } from "../components/Toast";
 import { canPromptInstall, isInstalled, isIOS, onInstallChange, promptInstall } from "../share";
+import Loader from "../components/Loader";
 
 const STATUS = {
   imported: { label: "Added", tone: "ok" },
@@ -188,7 +189,7 @@ function Alerts() {
       </p>
 
       <Banner>{error}</Banner>
-      {!data && !error && <div className="page-loading">Loading…</div>}
+      {!data && !error && <Loader message="Loading your bank alerts…" />}
 
       {data && (
         <>
