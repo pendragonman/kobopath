@@ -72,7 +72,8 @@ export function parseAlertDate(raw) {
 function field(text, labels) {
   const re = new RegExp(`(?:^|\\n|\\s)(?:${labels})\\s*[:\\-=]\\s*(.+?)(?=\\s+(?:${LABELS})\\s*[:\\-=]|\\n|$)`, "i");
   const m = re.exec(text);
-  return m ? m[1].trim() : null;
+  // "Narration:</td><td>…" becomes "Narration:: …"; drop the extra colon.
+  return m ? m[1].replace(/^[\s:=-]+/, "").trim() || null : null;
 }
 
 function findType(text, subject) {
