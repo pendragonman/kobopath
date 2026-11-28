@@ -3,6 +3,7 @@ import api from "../api";
 import { useAuth } from "../context/AuthContext";
 import { formatMoney } from "../format";
 import Banner from "../components/Banner";
+import HomeCurrencyTag from "../components/HomeCurrencyTag";
 import Modal from "../components/Modal";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useToast } from "../components/Toast";
@@ -325,7 +326,10 @@ function Accounts() {
             </label>
 
             <label>
-              {isLoan(form.type) ? "Amount you owe" : "Opening balance"}
+              <span>
+                {isLoan(form.type) ? "Amount you owe" : "Opening balance"}
+                <HomeCurrencyTag />
+              </span>
               <input
                 type="number"
                 step="0.01"
@@ -424,7 +428,10 @@ function Accounts() {
             )}
 
             <label>
-              Amount
+              <span>
+                Amount
+                <HomeCurrencyTag />
+              </span>
               <input
                 type="number"
                 step="0.01"

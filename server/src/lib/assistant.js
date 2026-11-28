@@ -3,6 +3,7 @@ import prisma from "./prisma.js";
 import { buildNetWorth } from "./netWorth.js";
 import { detectRecurring } from "./recurring.js";
 import { AiError, isOutOfCredit } from "./ai.js";
+import { BASE_CURRENCY, rateFor } from "./fx.js";
 
 // The AI money assistant (roadmap 7.3): answers questions about the signed-in
 // user's own money. Claude doesn't get a dump of the account; it calls the
@@ -151,7 +152,8 @@ async function runTool(userId, name, input = {}) {
       const sumOf = (t) => round(month.find((m) => m.type === t)?._sum.amount);
       const unassigned = await prisma.transaction.count({ where: { userId, accountId: null } });
       return {
-        currency: user?.currency || "NGN",
+        currency: BASE_CURRENCY,
+        shown_to_user_in: user?.currency || BASE_CURRENCY,
         today: iso(now),
         accounts: nw.accounts.map(({ name, type, balance }) => ({ name, type, balance })),
         net_worth: nw.current,
@@ -285,9 +287,19 @@ async function runTool(userId, name, input = {}) {
   }
 }
 
-function systemPrompt(user) {
+function currencyNote(user, fx) {
+  if (!user.currency || user.currency === BASE_CURRENCY) {
+    return `All amounts from the tools are in ${BASE_CURRENCY}.`;
+  }
+  if (!fx) {
+    return `All amounts from the tools are in ${BASE_CURRENCY}. The person chose to view amounts in ${user.currency}, but today's exchange rate isn't available, so answer in ${BASE_CURRENCY} and mention that.`;
+  }
+  return `All amounts from the tools are in ${BASE_CURRENCY}. The person views amounts in ${user.currency}: convert by multiplying by ${fx.rate} (1 ${BASE_CURRENCY} = ${fx.rate} ${user.currency}, rate of ${fx.date}). Give amounts in ${user.currency}, with the ${BASE_CURRENCY} figure in brackets for the main number.`;
+}
+
+function systemPrompt(user, fx) {
   return [
-    `You are the money assistant inside KoboPath, a personal finance tracker used mostly in Nigeria. You're talking with ${user.name}. Their currency is ${user.currency}.`,
+    `You are the money assistant inside KoboPath, a personal finance tracker used mostly in Nigeria. You're talking with ${user.name}. ${currencyNote(user, fx)}`,
     "Answer questions about their own money using the tools. Every figure you state must come from a tool result in this conversation; if the data isn't there, say so and suggest what to record or import. Look up what a question needs rather than everything.",
     "Dates: use the tools' `today` (from get_overview) when you need the current date; the current month is only partly over.",
     "Style: the person is usually on a phone. Lead with the answer in one or two sentences, then at most a few short bullet lines starting with \"- \" if they help. No headings, tables or bold. Write amounts like ₦12,500 (or the right symbol for their currency). Keep it under about 120 words unless they ask for detail.",
@@ -313,6 +325,7 @@ export async function askAssistant(user, history) {
   }
 
   const model = pickModel(question);
+  const fx = user.currency && user.currency !== BASE_CURRENCY ? await rateFor(user.currency) : null;
   const deep = model === DEEP_MODEL() && model.includes("opus");
   const messages = history.map((m) => ({ role: m.role, content: m.content }));
   const used = new Set();
@@ -328,7 +341,7 @@ export async function askAssistant(user, history) {
       max_tokens: 16000,
       // Low effort for quick look-ups; more thinking only for deep questions.
       output_config: { effort: deep ? "medium" : "low" },
-      system: systemPrompt(user),
+      system: systemPrompt(user, fx),
       tools: TOOLS,
       messages,
     };

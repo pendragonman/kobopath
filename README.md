@@ -115,6 +115,7 @@ npm run dev
 | `AI_CHAT_MODEL_FAST` | Optional. Model for everyday assistant questions; defaults to `claude-haiku-5-5` |
 | `AI_CHAT_MODEL_DEEP` | Optional. Model for questions that need reasoning (affordability, planning, "why"); defaults to `claude-opus-5-5` |
 | `AI_CHAT_MODEL` | Optional. Forces one model for every assistant question, overriding the two above |
+| `BASE_CURRENCY` | Optional. The currency amounts are stored in; defaults to `NGN`. Choosing another currency in Settings converts what's shown at today's rate (from open.er-api.com, with the jsDelivr currency-api as backup, cached for 6 hours) |
 
 ### `client/.env`
 

@@ -11,6 +11,7 @@ import { rateLimit } from "../lib/rateLimit.js";
 import asyncHandler from "../lib/asyncHandler.js";
 import { createDemoUser, isDemoEmail, DEMO_TTL_HOURS } from "../lib/demo.js";
 import { isMissingTable } from "../lib/categories.js";
+import { BASE_CURRENCY, SUPPORTED } from "../lib/fx.js";
 
 const router = Router();
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
@@ -121,6 +122,8 @@ function toPublicUser(user) {
     name: user.name,
     email: user.email,
     currency: user.currency,
+    // Amounts are stored in this currency; `currency` is how they're shown.
+    baseCurrency: BASE_CURRENCY,
     demo: isDemoEmail(user.email),
     createdAt: user.createdAt,
     // Which sign-in methods the account has, for the Settings profile card.
@@ -570,7 +573,7 @@ router.get(
 
 const updateMeSchema = z.object({
   name: z.string().min(1).max(80).optional(),
-  currency: z.string().min(1).max(10).optional(),
+  currency: z.enum(SUPPORTED, { message: "Choose a supported currency" }).optional(),
 });
 
 router.patch(

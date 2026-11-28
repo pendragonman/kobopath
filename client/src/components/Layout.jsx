@@ -5,6 +5,7 @@ import ThemeToggle from "./ThemeToggle";
 import Avatar from "./Avatar";
 import { CategoriesProvider } from "../context/CategoriesContext";
 import Assistant from "./Assistant";
+import CurrencyGate from "./CurrencyGate";
 import {
   IconOverview,
   IconWallet,
@@ -150,9 +151,11 @@ function Layout() {
             </button>
           </div>
         )}
-        <CategoriesProvider>
-          <Outlet />
-        </CategoriesProvider>
+        <CurrencyGate>
+          <CategoriesProvider>
+            <Outlet />
+          </CategoriesProvider>
+        </CurrencyGate>
         <Assistant />
       </main>
     </div>
