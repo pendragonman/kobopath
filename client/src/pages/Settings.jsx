@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
@@ -263,6 +263,10 @@ function Settings() {
               {exporting ? "Preparing…" : "Export transactions (CSV)"}
             </button>
           </div>
+          <p className="settings-legal">
+            How we handle your data: <Link to="/privacy">Privacy Policy</Link> ·{" "}
+            <Link to="/terms">Terms</Link>
+          </p>
         </section>
 
         <section className="panel settings-card">

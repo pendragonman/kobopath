@@ -84,6 +84,12 @@ function Signup() {
           {busy ? "Creating account…" : "Sign up"}
         </button>
 
+        <p className="auth-legal">
+          By signing up, including with Google, you agree to our{" "}
+          <Link to="/terms">Terms of Service</Link> and{" "}
+          <Link to="/privacy">Privacy Policy</Link>.
+        </p>
+
         <p className="auth-switch">
           Already have an account? <Link to="/login">Log in</Link>
         </p>
