@@ -97,7 +97,7 @@ function Alerts() {
 
   // While Gmail's confirmation code is awaited, check by ourselves every 5 s
   // (for up to 10 minutes) so nobody has to keep tapping Refresh.
-  const waitingForCode = Boolean(data && data.emailConfigured && !data.demo && !data.gmailCode);
+  const waitingForCode = Boolean(data && data.emailConfigured && !data.demo && !data.gmailCode && !data.gmailLink);
   useEffect(() => {
     if (!waitingForCode) return undefined;
     const started = Date.now();
@@ -285,9 +285,22 @@ function Alerts() {
                   address above.
                 </li>
                 <li>
-                  Gmail sends a confirmation code to that address. It appears here:{" "}
-                  {data.gmailCode ? (
-                    <span className="alerts-code">{data.gmailCode}</span>
+                  Gmail sends a confirmation to that address. It appears here:{" "}
+                  {data.gmailLink ? (
+                    <>
+                      <a className="btn btn-primary btn-small" href={data.gmailLink} target="_blank" rel="noopener noreferrer">
+                        Confirm forwarding in Gmail
+                      </a>{" "}
+                      Tap it and press <strong>Confirm</strong> on the page that opens, then go back to
+                      Gmail’s settings and refresh. Leave forwarding itself <strong>disabled</strong>, so
+                      only alerts are forwarded.
+                    </>
+                  ) : data.gmailCode ? (
+                    <>
+                      <span className="alerts-code">{data.gmailCode}</span>. Enter it in Gmail and click{" "}
+                      <strong>Verify</strong>. Leave forwarding itself <strong>disabled</strong>, so only
+                      alerts are forwarded.
+                    </>
                   ) : (
                     <>
                       <em className="alerts-waiting">
@@ -299,8 +312,6 @@ function Alerts() {
                       </button>
                     </>
                   )}
-                  . Enter it in Gmail and click <strong>Verify</strong>. Leave forwarding itself{" "}
-                  <strong>disabled</strong>, so only alerts are forwarded.
                 </li>
                 <li>
                   Make a filter for your alerts: in Gmail’s search bar, search for your bank’s alert

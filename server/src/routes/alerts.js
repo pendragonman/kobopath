@@ -78,7 +78,9 @@ alertsRouter.get(
         demo,
         address: emailConfigured() && inbound ? addressFor(inbound.token) : null,
         accountId: inbound?.accountId || null,
-        gmailCode: fresh ? inbound.gmailCode : null,
+        // gmailCode holds either Gmail's numeric code or its confirmation link.
+        gmailCode: fresh && !isLink(inbound.gmailCode) ? inbound.gmailCode : null,
+        gmailLink: fresh && isLink(inbound.gmailCode) ? inbound.gmailCode : null,
         recent: recent.map(present),
       });
     } catch (err) {
@@ -230,6 +232,28 @@ function normalise(body) {
   };
 }
 
+const isLink = (value) => typeof value === "string" && value.startsWith("https://");
+
+// Gmail's forwarding confirmation: older emails carry a numeric code (also in
+// the subject as "(#123456789)"), newer ones only a confirmation link. Only
+// links on Google's own domains are kept.
+export function gmailConfirmation(mail) {
+  const code = /\(#(\d{6,})\)/.exec(mail.subject)?.[1] || /confirmation code:\s*(\d{6,})/i.exec(mail.text)?.[1];
+  if (code) return code;
+  const body = `${mail.text || ""}\n${String(mail.html || "").replace(/&amp;/gi, "&")}`;
+  const links = [...body.matchAll(/https:\/\/[a-z0-9.-]+\/[^\s"'<>)\]]+/gi)]
+    .map((m) => m[0].replace(/[.,;]+$/, ""))
+    .filter((url) => {
+      try {
+        const host = new URL(url).hostname;
+        return host === "google.com" || host.endsWith(".google.com");
+      } catch {
+        return false;
+      }
+    });
+  return links.find((url) => /\/vf-|confirm|verif/i.test(url)) || null;
+}
+
 // Shared by both inbound routes: find the user from the +token, keep Gmail's
 // forwarding confirmation code, or turn the message into a transaction.
 async function handleMail(mail, res) {
@@ -246,11 +270,13 @@ async function handleMail(mail, res) {
   if (!inbound) return res.json({ ok: true, ignored: "unknown address" });
 
   if (/forwarding-noreply@google\.com/i.test(mail.from) || /gmail forwarding confirmation/i.test(mail.subject)) {
-    const code = /\(#(\d{6,})\)/.exec(mail.subject)?.[1] || /confirmation code:\s*(\d{6,})/i.exec(mail.text)?.[1];
-    if (code) {
-      await prisma.inboundAddress.update({ where: { id: inbound.id }, data: { gmailCode: code, gmailCodeAt: new Date() } });
+    const confirmation = gmailConfirmation(mail);
+    if (confirmation) {
+      await prisma.inboundAddress.update({ where: { id: inbound.id }, data: { gmailCode: confirmation, gmailCodeAt: new Date() } });
+    } else {
+      console.error("Gmail confirmation email had no code or link; subject:", mail.subject);
     }
-    return res.json({ ok: true, gmailCode: Boolean(code) });
+    return res.json({ ok: true, gmailCode: Boolean(confirmation) });
   }
 
   const messageId =
