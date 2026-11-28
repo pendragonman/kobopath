@@ -1727,3 +1727,16 @@
 .import-result p {
   margin-bottom: 6px;
 }
+
+/* Demo session banner */
+.demo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.demo-banner .btn {
+  flex-shrink: 0;
+}

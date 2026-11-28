@@ -65,6 +65,7 @@ All routes are served under `/api`:
 | `POST` | `/api/auth/resend-code` | Re-send the verification code |
 | `POST` | `/api/auth/forgot-password` | Email a password-reset link (always returns `200`) |
 | `POST` | `/api/auth/reset-password` | Set a new password from a reset token and sign in |
+| `POST` | `/api/auth/demo` | Start a throwaway demo session with sample data (deleted after 24 hours) |
 | `PATCH` | `/api/auth/me` | Update the signed-in user |
 | `GET/POST/PUT/DELETE` | `/api/accounts` | Manage accounts (balances are computed from their transactions) |
 | `POST` | `/api/accounts/transfer` | Move money between two accounts as a linked pair |

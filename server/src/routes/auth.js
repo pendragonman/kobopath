@@ -9,6 +9,7 @@ import requireAuth from "../middleware/auth.js";
 import { generateCode, sendVerificationEmail, sendPasswordResetEmail } from "../lib/mailer.js";
 import { rateLimit } from "../lib/rateLimit.js";
 import asyncHandler from "../lib/asyncHandler.js";
+import { createDemoUser, isDemoEmail, DEMO_TTL_HOURS } from "../lib/demo.js";
 
 const router = Router();
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
@@ -40,6 +41,12 @@ const forgotLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,
   message: "Too many reset requests. Wait a few minutes before trying again.",
+});
+const demoLimiter = rateLimit({
+  keyPrefix: "demo",
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  message: "Too many demo sessions from this device. Try again later.",
 });
 const resetLimiter = rateLimit({
   keyPrefix: "reset",
@@ -103,12 +110,18 @@ function allowedOrigins() {
     .filter(Boolean);
 }
 
-function issueToken(userId) {
-  return jwt.sign({ userId }, process.env.JWT_SECRET, { expiresIn: "30d" });
+function issueToken(userId, expiresIn = "30d") {
+  return jwt.sign({ userId }, process.env.JWT_SECRET, { expiresIn });
 }
 
 function toPublicUser(user) {
-  return { id: user.id, name: user.name, email: user.email, currency: user.currency };
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    currency: user.currency,
+    demo: isDemoEmail(user.email),
+  };
 }
 
 async function issueAndSendCode(user) {
@@ -395,6 +408,18 @@ router.post(
 
     const token = issueToken(user.id);
     res.json({ token, user: toPublicUser(user) });
+  })
+);
+
+// Start a throwaway demo session populated with sample data. The demo user and
+// everything it owns is deleted after DEMO_TTL_HOURS; the token expires with it.
+router.post(
+  "/demo",
+  demoLimiter,
+  asyncHandler(async (req, res) => {
+    const user = await createDemoUser();
+    const token = issueToken(user.id, `${DEMO_TTL_HOURS}h`);
+    res.status(201).json({ token, user: toPublicUser(user) });
   })
 );
 
