@@ -110,7 +110,7 @@ Deploys are automatic from `main`.
 | 2FA, session revoke, login throttling | Standard | ⚠️ throttling + lockout only |
 | Privacy policy / terms | Required (NDPR, app stores) | ✅ |
 | Multi-currency transactions + FX | Yes | ⚠️ one currency per user |
-| Data export / portability | Yes | ⚠️ transactions CSV only |
+| Data export / portability | Yes | ✅ full JSON export + transactions CSV |
 
 **Positioning.** KoboPath is now a tracker with real-data ingestion via CSV import and
 multi-account balances. In this category, charts and polish do not differentiate —
@@ -215,7 +215,7 @@ unlocks rules-based categorisation — none of which requires a partner.
 | 0.1 ✅ | **Password reset** (forgot/reset via emailed token) — *shipped `b4a45f7`* | Users with a forgotten password could not recover; blocked any real launch | `server/src/routes/auth.js`, `server/src/lib/mailer.js`, `client/src/pages/Login.jsx`, new `ResetPassword.jsx` | A user can request a reset, receive a short-lived link, set a new password, and log in; old token still valid until expiry | **M** |
 | 0.2 ✅ | **Login throttling** + security headers — *shipped `b4a45f7` (lockout + headers set by hand, no `helmet`)* | Basic brute-force protection | `server/src/index.js`, auth routes | Repeated failed logins are rate-limited per IP/email; `helmet`-style headers present | **S** |
 | 0.3 ✅ | **Privacy policy + terms** pages — *shipped: `/privacy` and `/terms`, linked from the landing footer, sign-up and Settings* | Required by NDPR and app stores | `client/src/pages/`, footer/nav links | Both pages reachable, linked from auth screens and Settings | **S** |
-| 0.4 | **Full account export** (JSON) alongside the CSV | Portability = trust | `server/src/routes/auth.js` | One action downloads transactions, budgets, goals and profile as JSON | **S** |
+| 0.4 ✅ | **Full account export** (JSON) alongside the CSV — *shipped: `GET /api/auth/me/export`, Settings → Your data → Download all data* | Portability = trust | `server/src/routes/auth.js` | One action downloads transactions, budgets, goals and profile as JSON | **S** |
 
 ### Phase 1 — Data ingestion: statement import ⭐ *the wedge*
 

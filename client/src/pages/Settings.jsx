@@ -79,7 +79,7 @@ function Settings() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [stats, setStats] = useState(null);
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -111,21 +111,27 @@ function Settings() {
     }
   }
 
-  async function handleExport() {
-    setExporting(true);
+  // kind: "csv" (transactions only) or "json" (everything in the account).
+  async function handleExport(kind) {
+    setExporting(kind);
+    const day = new Date().toISOString().slice(0, 10);
+    const { path, filename, done } =
+      kind === "json"
+        ? { path: "/auth/me/export", filename: `kobopath-export-${day}.json`, done: "All your data downloaded" }
+        : { path: "/transactions/export", filename: `kobopath-transactions-${day}.csv`, done: "CSV downloaded" };
     try {
-      const res = await api.get("/transactions/export", { responseType: "blob" });
+      const res = await api.get(path, { responseType: "blob" });
       const url = URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement("a");
       link.href = url;
-      link.download = `kobopath-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.download = filename;
       link.click();
       URL.revokeObjectURL(url);
-      notify("CSV downloaded");
+      notify(done);
     } catch {
       notify("Export failed — try again", "error");
     } finally {
-      setExporting(false);
+      setExporting(null);
     }
   }
 
@@ -256,14 +262,26 @@ function Settings() {
           <div className="settings-actions">
             <button
               type="button"
-              className="btn btn-secondary"
-              onClick={handleExport}
-              disabled={exporting}
+              className="btn btn-primary"
+              onClick={() => handleExport("json")}
+              disabled={Boolean(exporting)}
             >
               <IconImport />
-              {exporting ? "Preparing…" : "Export transactions (CSV)"}
+              {exporting === "json" ? "Preparing…" : "Download all data (JSON)"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => handleExport("csv")}
+              disabled={Boolean(exporting)}
+            >
+              {exporting === "csv" ? "Preparing…" : "Transactions only (CSV)"}
             </button>
           </div>
+          <p className="settings-hint">
+            The JSON file has your profile, accounts, transactions, budgets, goals and rules. It
+            never includes your password.
+          </p>
           <p className="settings-legal">
             How we handle your data: <Link to="/privacy">Privacy Policy</Link> ·{" "}
             <Link to="/terms">Terms</Link>
