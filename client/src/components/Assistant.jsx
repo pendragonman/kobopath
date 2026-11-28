@@ -110,7 +110,15 @@ function Assistant() {
       const res = await api.post("/ai/chat", { messages: recentHistory(next) });
       setMessages((current) => [...current, { role: "assistant", content: res.data.reply }]);
     } catch (err) {
-      setError(err.response?.data?.error || "Something went wrong. Try again.");
+      const status = err.response?.status;
+      setError(
+        err.response?.data?.error ||
+          (status === 504 || err.code === "ECONNABORTED"
+            ? "The assistant took too long to answer. Try a shorter or more specific question."
+            : !err.response
+              ? "Couldn’t reach KoboPath. Check your connection and try again."
+              : "Something went wrong. Try again.")
+      );
       // Drop the unanswered question so the history keeps alternating.
       setMessages((current) => current.slice(0, -1));
       setDraft(text);

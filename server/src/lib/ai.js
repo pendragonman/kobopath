@@ -26,6 +26,14 @@ function getClient() {
   return client;
 }
 
+// Out of API credit: a 402, or a 400 whose message mentions the credit balance.
+export function isOutOfCredit(err) {
+  return (
+    err instanceof Anthropic.PaymentRequiredError ||
+    (err instanceof Anthropic.BadRequestError && /credit balance/i.test(err.message || ""))
+  );
+}
+
 export class AiError extends Error {
   constructor(message, status = 502) {
     super(message);
@@ -53,6 +61,10 @@ async function ask({ system, user, schema, maxTokens = 16000 }) {
     if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
       console.error("AI request rejected: check ANTHROPIC_API_KEY", err.status);
       throw new AiError("The AI assistant isn’t set up correctly. Check the API key on the server.", 503);
+    }
+    if (isOutOfCredit(err)) {
+      console.error("AI request refused: the Anthropic account is out of credit");
+      throw new AiError("The AI assistant is out of credit. Top up the Anthropic account to use it again.", 503);
     }
     if (err instanceof Anthropic.RateLimitError) {
       throw new AiError("The AI assistant is busy right now. Try again in a minute.", 429);
