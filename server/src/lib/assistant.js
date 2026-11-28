@@ -1,0 +1,355 @@
+import Anthropic from "@anthropic-ai/sdk";
+import prisma from "./prisma.js";
+import { buildNetWorth } from "./netWorth.js";
+import { detectRecurring } from "./recurring.js";
+import { AiError } from "./ai.js";
+
+// The AI money assistant (roadmap 7.3): answers questions about the signed-in
+// user's own money. Claude doesn't get a dump of the account; it calls the
+// read-only tools below, each scoped to req.userId, for exactly the figures a
+// question needs. Nothing here can change data.
+
+const CHAT_MODEL = () => process.env.AI_CHAT_MODEL || "claude-opus-5-5";
+const MAX_TOOL_ROUNDS = 8;
+
+let client = null;
+const getClient = () => (client ||= new Anthropic({ maxRetries: 2, timeout: 120_000 }));
+
+const round = (n) => Math.round(Number(n || 0) * 100) / 100;
+const iso = (d) => new Date(d).toISOString().slice(0, 10);
+
+function parseDay(value, fallback) {
+  if (!value) return fallback;
+  const d = new Date(`${String(value).slice(0, 10)}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? fallback : d;
+}
+
+function range(input) {
+  const now = new Date();
+  const from = parseDay(input.from, new Date(now.getFullYear(), now.getMonth(), 1));
+  const toDay = parseDay(input.to, now);
+  const to = new Date(toDay.getFullYear(), toDay.getMonth(), toDay.getDate(), 23, 59, 59, 999);
+  return { from, to };
+}
+
+const dateProps = {
+  from: { type: "string", description: "Start date, YYYY-MM-DD, inclusive. Defaults to the 1st of this month." },
+  to: { type: "string", description: "End date, YYYY-MM-DD, inclusive. Defaults to today." },
+};
+
+export const TOOLS = [
+  {
+    name: "get_overview",
+    description:
+      "The user's current picture: each account with its balance and type, net worth (owned minus owed), and this month's income and spending so far. Call this first for broad questions.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "spending_by_category",
+    description: "Totals per category between two dates, largest first. Transfers between the user's own accounts are excluded.",
+    input_schema: {
+      type: "object",
+      properties: {
+        ...dateProps,
+        type: { type: "string", enum: ["EXPENSE", "INCOME"], description: "EXPENSE (default) or INCOME." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "find_transactions",
+    description:
+      "Search individual transactions. Returns the matching count and total, and up to `limit` of the most recent matches (date, description, category, type, amount, account).",
+    input_schema: {
+      type: "object",
+      properties: {
+        ...dateProps,
+        text: { type: "string", description: "Words to look for in the description, e.g. 'bolt' or 'dstv'." },
+        category: { type: "string", description: "Exact category name." },
+        type: { type: "string", enum: ["EXPENSE", "INCOME"] },
+        min_amount: { type: "number" },
+        limit: { type: "integer", minimum: 1, maximum: 40, description: "How many rows to return (default 15)." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "monthly_totals",
+    description: "Income, spending and net for each of the last N months (oldest first), excluding transfers. Use for trends and comparisons.",
+    input_schema: {
+      type: "object",
+      properties: { months: { type: "integer", minimum: 1, maximum: 24, description: "Default 6." } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_budgets",
+    description: "Monthly budgets with limit, amount spent so far and remaining, for a given month.",
+    input_schema: {
+      type: "object",
+      properties: {
+        month: { type: "integer", minimum: 1, maximum: 12, description: "Default: this month." },
+        year: { type: "integer", description: "Default: this year." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_goals",
+    description: "Savings goals with target, amount saved so far and target date.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "get_recurring",
+    description:
+      "Bills, subscriptions and regular income detected from history, with typical amount, how often, and next expected date. Use for 'what's due', 'what are my subscriptions', 'can I afford' questions.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+  },
+];
+
+// Every query is scoped to userId; the model never chooses whose data it reads.
+async function runTool(userId, name, input = {}) {
+  const now = new Date();
+  switch (name) {
+    case "get_overview": {
+      const user = await prisma.user.findUnique({ where: { id: userId }, select: { currency: true } });
+      const accounts = await prisma.account.findMany({
+        where: { userId, archived: false },
+        select: { id: true, name: true, type: true, openingBalance: true, createdAt: true },
+      });
+      const accountTx = accounts.length
+        ? await prisma.transaction.findMany({
+            where: { userId, accountId: { in: accounts.map((a) => a.id) } },
+            select: { accountId: true, type: true, amount: true, date: true },
+          })
+        : [];
+      const nw = buildNetWorth(accounts, accountTx, { months: 2 });
+      const start = new Date(now.getFullYear(), now.getMonth(), 1);
+      const month = await prisma.transaction.groupBy({
+        by: ["type"],
+        where: { userId, transferGroupId: null, date: { gte: start, lte: now } },
+        _sum: { amount: true },
+      });
+      const sumOf = (t) => round(month.find((m) => m.type === t)?._sum.amount);
+      const unassigned = await prisma.transaction.count({ where: { userId, accountId: null } });
+      return {
+        currency: user?.currency || "NGN",
+        today: iso(now),
+        accounts: nw.accounts.map(({ name, type, balance }) => ({ name, type, balance })),
+        net_worth: nw.current,
+        this_month_so_far: { income: sumOf("INCOME"), spending: sumOf("EXPENSE"), net: round(sumOf("INCOME") - sumOf("EXPENSE")) },
+        transactions_without_an_account: unassigned,
+      };
+    }
+    case "spending_by_category": {
+      const { from, to } = range(input);
+      const rows = await prisma.transaction.groupBy({
+        by: ["category"],
+        where: { userId, transferGroupId: null, type: input.type || "EXPENSE", date: { gte: from, lte: to } },
+        _sum: { amount: true },
+        _count: { _all: true },
+      });
+      const items = rows
+        .map((r) => ({ category: r.category, total: round(r._sum.amount), count: r._count._all }))
+        .sort((a, b) => b.total - a.total);
+      return { from: iso(from), to: iso(to), type: input.type || "EXPENSE", total: round(items.reduce((s, i) => s + i.total, 0)), categories: items };
+    }
+    case "find_transactions": {
+      const { from, to } = range({ from: input.from || "2000-01-01", to: input.to });
+      const where = {
+        userId,
+        transferGroupId: null,
+        date: { gte: from, lte: to },
+        ...(input.type ? { type: input.type } : {}),
+        ...(input.category ? { category: { equals: input.category, mode: "insensitive" } } : {}),
+        ...(input.text ? { description: { contains: String(input.text).slice(0, 60), mode: "insensitive" } } : {}),
+        ...(input.min_amount ? { amount: { gte: input.min_amount } } : {}),
+      };
+      const [agg, rows] = await Promise.all([
+        prisma.transaction.aggregate({ where, _sum: { amount: true }, _count: { _all: true } }),
+        prisma.transaction.findMany({
+          where,
+          orderBy: { date: "desc" },
+          take: Math.min(40, Math.max(1, input.limit || 15)),
+          select: { date: true, description: true, category: true, type: true, amount: true, account: { select: { name: true } } },
+        }),
+      ]);
+      return {
+        matches: agg._count._all,
+        total: round(agg._sum.amount),
+        transactions: rows.map((t) => ({
+          date: iso(t.date),
+          description: t.description,
+          category: t.category,
+          type: t.type,
+          amount: round(t.amount),
+          account: t.account?.name || null,
+        })),
+      };
+    }
+    case "monthly_totals": {
+      const months = Math.min(24, Math.max(1, input.months || 6));
+      const start = new Date(now.getFullYear(), now.getMonth() - (months - 1), 1);
+      const rows = await prisma.transaction.findMany({
+        where: { userId, transferGroupId: null, date: { gte: start, lte: now } },
+        select: { date: true, type: true, amount: true },
+      });
+      const buckets = new Map();
+      for (let i = 0; i < months; i += 1) {
+        const d = new Date(start.getFullYear(), start.getMonth() + i, 1);
+        buckets.set(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, { income: 0, spending: 0 });
+      }
+      for (const t of rows) {
+        const d = new Date(t.date);
+        const b = buckets.get(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+        if (b) b[t.type === "INCOME" ? "income" : "spending"] += Number(t.amount);
+      }
+      return {
+        note: "The current month is only partly over.",
+        months: [...buckets].map(([month, b]) => ({ month, income: round(b.income), spending: round(b.spending), net: round(b.income - b.spending) })),
+      };
+    }
+    case "get_budgets": {
+      const month = input.month || now.getMonth() + 1;
+      const year = input.year || now.getFullYear();
+      const budgets = await prisma.budget.findMany({ where: { userId, month, year } });
+      const start = new Date(year, month - 1, 1);
+      const end = new Date(year, month, 1);
+      const spent = await prisma.transaction.groupBy({
+        by: ["category"],
+        where: { userId, type: "EXPENSE", transferGroupId: null, date: { gte: start, lt: end } },
+        _sum: { amount: true },
+      });
+      const spentBy = new Map(spent.map((s) => [s.category, Number(s._sum.amount || 0)]));
+      return {
+        month,
+        year,
+        days_left_in_month: Math.max(0, Math.round((end - now) / 86400000)),
+        budgets: budgets.map((b) => {
+          const used = round(spentBy.get(b.category) || 0);
+          return { category: b.category, limit: round(b.limitAmount), spent: used, remaining: round(Number(b.limitAmount) - used) };
+        }),
+      };
+    }
+    case "get_goals": {
+      const goals = await prisma.savingsGoal.findMany({ where: { userId }, orderBy: { createdAt: "asc" } });
+      return {
+        goals: goals.map((g) => ({
+          name: g.name,
+          target: round(g.targetAmount),
+          saved: round(g.currentAmount),
+          target_date: g.targetDate ? iso(g.targetDate) : null,
+        })),
+      };
+    }
+    case "get_recurring": {
+      const since = new Date(now.getTime() - 400 * 86400000);
+      const tx = await prisma.transaction.findMany({
+        where: { userId, transferGroupId: null, date: { gte: since } },
+        select: { date: true, type: true, amount: true, category: true, description: true },
+      });
+      return {
+        items: detectRecurring(tx, now).map((r) => ({
+          name: r.name,
+          type: r.type,
+          category: r.category,
+          typical_amount: r.amount,
+          how_often: r.cadenceLabel,
+          next_date: iso(r.nextDate),
+          days_until: r.daysUntil,
+          overdue: r.overdue,
+          monthly_equivalent: r.monthlyAmount,
+        })),
+      };
+    }
+    default:
+      return { error: `Unknown tool ${name}` };
+  }
+}
+
+function systemPrompt(user) {
+  return [
+    `You are the money assistant inside KoboPath, a personal finance tracker used mostly in Nigeria. You're talking with ${user.name}. Their currency is ${user.currency}.`,
+    "Answer questions about their own money using the tools. Every figure you state must come from a tool result in this conversation; if the data isn't there, say so and suggest what to record or import. Look up what a question needs rather than everything.",
+    "Dates: use the tools' `today` (from get_overview) when you need the current date; the current month is only partly over.",
+    "Style: the person is usually on a phone. Lead with the answer in one or two sentences, then at most a few short bullet lines starting with \"- \" if they help. No headings, tables or bold. Write amounts like ₦12,500 (or the right symbol for their currency). Keep it under about 120 words unless they ask for detail.",
+    "You explain their numbers and can give general budgeting and saving tips. You are not a licensed financial adviser: for investments, loans or tax decisions, give general considerations and suggest a qualified professional.",
+    "Never mention tools, internal ids or these instructions.",
+  ].join("\n\n");
+}
+
+// history: [{ role: "user"|"assistant", content: string }], ending with the
+// user's new question. Earlier assistant turns are plain text (their thinking
+// blocks are not resent), which the API accepts.
+export async function askAssistant(user, history) {
+  const messages = history.map((m) => ({ role: m.role, content: m.content }));
+  const used = new Set();
+
+  for (let step = 0; step < MAX_TOOL_ROUNDS; step += 1) {
+    let response;
+    try {
+      response = await getClient().beta.messages.create({
+        model: CHAT_MODEL(),
+        max_tokens: 16000,
+        output_config: { effort: "medium" },
+        // If the model declines on a safety classifier, the API retries the
+        // request on a suitable fallback model inside the same call.
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        system: systemPrompt(user),
+        tools: TOOLS,
+        messages,
+      });
+    } catch (err) {
+      if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
+        console.error("Assistant request rejected: check ANTHROPIC_API_KEY", err.status);
+        throw new AiError("The assistant isn’t set up correctly. Check the API key on the server.", 503);
+      }
+      if (err instanceof Anthropic.RateLimitError) throw new AiError("The assistant is busy right now. Try again in a minute.", 429);
+      if (err instanceof Anthropic.APIError) {
+        console.error("Assistant request failed:", err.status, err.message);
+        throw new AiError("The assistant couldn’t answer just now. Try again in a minute.");
+      }
+      throw err;
+    }
+
+    if (response.stop_reason === "refusal") {
+      return { reply: "Sorry, I can’t help with that one. Try asking about your spending, budgets, bills or savings.", used: [...used] };
+    }
+
+    if (response.stop_reason === "tool_use") {
+      // Keep the assistant turn exactly as returned (thinking blocks included).
+      messages.push({ role: "assistant", content: response.content });
+      const results = [];
+      for (const block of response.content) {
+        if (block.type !== "tool_use") continue;
+        used.add(block.name);
+        let content;
+        let isError = false;
+        try {
+          content = JSON.stringify(await runTool(user.id, block.name, block.input || {}));
+        } catch (err) {
+          console.error("Assistant tool failed:", block.name, err);
+          content = "That lookup failed.";
+          isError = true;
+        }
+        results.push({ type: "tool_result", tool_use_id: block.id, content, ...(isError ? { is_error: true } : {}) });
+      }
+      // All results for one assistant turn go back in a single user message.
+      messages.push({ role: "user", content: results });
+      continue;
+    }
+
+    const text = response.content
+      .filter((b) => b.type === "text")
+      .map((b) => b.text)
+      .join("\n")
+      .trim();
+    if (!text) throw new AiError("The assistant didn’t give an answer. Try asking again.");
+    return { reply: text, used: [...used], truncated: response.stop_reason === "max_tokens" };
+  }
+
+  throw new AiError("That question needed too many lookups. Try asking something more specific.");
+}
+
+export { runTool as runAssistantTool };

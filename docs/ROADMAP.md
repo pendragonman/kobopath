@@ -302,7 +302,7 @@ unlocks rules-based categorisation — none of which requires a partner.
 |---|---|---|---|
 | 7.1 | **Bank aggregation** via Mono/Okra (NG) or Plaid (intl) | Automatic ingestion — the category standard | **XL** `⛔ per-connection fees + data-protection compliance` |
 | 7.2 | **AI categorisation & NL search** | Monarch/Copilot territory. Overlaps with 1.7: one AI service can power both | **L** `⛔ token cost; a rules engine covers ~80% free` |
-| 7.3 | **AI money assistant (chat)** — ask "how much did I spend on food last month?", "can I afford a ₦300k phone in March?", "why is my balance lower than usual?" | Turns reports into answers; strong retention and a natural premium feature | **XL** `⛔ token cost, privacy notice update, guardrails (it explains your data, it doesn't give regulated financial advice)` |
+| 7.3 ✅ | *shipped: floating "Ask KoboPath" chat on every page (Claude Opus 5.5, `AI_CHAT_MODEL` to change) that answers from read-only, user-scoped lookup tools; off in the demo; shares the AI hourly cap* — **AI money assistant (chat)** — ask "how much did I spend on food last month?", "can I afford a ₦300k phone in March?", "why is my balance lower than usual?" | Turns reports into answers; strong retention and a natural premium feature | **XL** `⛔ token cost, privacy notice update, guardrails (it explains your data, it doesn't give regulated financial advice)` |
 
 ---
 

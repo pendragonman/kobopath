@@ -8,6 +8,7 @@ import { orderRules, categorize } from "../lib/categorize.js";
 import { DEFAULT_CATEGORIES, ensureCategories, isMissingTable } from "../lib/categories.js";
 import { isDemoEmail } from "../lib/demo.js";
 import { aiEnabled, aiModel, suggestCategories, suggestMapping, maskDigits, AiError } from "../lib/ai.js";
+import { askAssistant } from "../lib/assistant.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -149,6 +150,39 @@ router.post(
     const table = parsed.data.rows.slice(0, 25).map((cells) => cells.slice(0, 20).map((c) => maskDigits(c ?? "").slice(0, 60)));
     try {
       res.json(await suggestMapping(table));
+    } catch (err) {
+      return sendAiError(res, err);
+    }
+  })
+);
+
+const chatSchema = z.object({
+  messages: z
+    .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(2000) }))
+    .min(1)
+    .max(20),
+});
+
+// The money assistant. The client keeps the conversation and sends the last
+// few turns as plain text; the server looks up the user's data via tools.
+router.post(
+  "/chat",
+  ipLimiter,
+  asyncHandler(async (req, res) => {
+    const parsed = chatSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: "Type a question first" });
+    const history = parsed.data.messages;
+    if (history[0].role !== "user" || history[history.length - 1].role !== "user") {
+      return res.status(400).json({ error: "The conversation must start and end with your message" });
+    }
+    if (history.some((m, i) => i > 0 && m.role === history[i - 1].role)) {
+      return res.status(400).json({ error: "Messages must alternate between you and the assistant" });
+    }
+    if (!(await gate(req, res))) return;
+
+    const user = await prisma.user.findUnique({ where: { id: req.userId }, select: { id: true, name: true, currency: true } });
+    try {
+      res.json(await askAssistant(user, history));
     } catch (err) {
       return sendAiError(res, err);
     }

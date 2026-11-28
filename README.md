@@ -111,7 +111,8 @@ npm run dev
 | `GMAIL_USER` | Gmail address used to send verification codes |
 | `GMAIL_APP_PASSWORD` | Gmail app password for SMTP |
 | `ANTHROPIC_API_KEY` | Optional. Turns on the AI import assistant (an Anthropic API key from console.anthropic.com). Without it the AI buttons are hidden |
-| `AI_MODEL` | Optional. Claude model for the AI assistant; defaults to `claude-haiku-5-5` |
+| `AI_MODEL` | Optional. Claude model for the import assistant; defaults to `claude-haiku-5-5` |
+| `AI_CHAT_MODEL` | Optional. Claude model for the money assistant chat; defaults to `claude-opus-5-5` |
 
 ### `client/.env`
 
