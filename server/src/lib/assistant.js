@@ -126,6 +126,17 @@ export const TOOLS = [
   },
 ];
 
+// Anthropic's web search, run on Anthropic's side: lets the assistant look up
+// public facts it can't know, such as what a product costs in Nigeria today.
+// The basic version is used because it works on every model we route to.
+// Billed per search, so capped per question.
+export const WEB_SEARCH = {
+  type: "web_search_20250305",
+  name: "web_search",
+  max_uses: 3,
+  user_location: { type: "approximate", country: "NG", timezone: "Africa/Lagos" },
+};
+
 // Every query is scoped to userId; the model never chooses whose data it reads.
 async function runTool(userId, name, input = {}) {
   const now = new Date();
@@ -300,12 +311,35 @@ function currencyNote(user, fx) {
 function systemPrompt(user, fx) {
   return [
     `You are the money assistant inside KoboPath, a personal finance tracker used mostly in Nigeria. You're talking with ${user.name}. ${currencyNote(user, fx)}`,
-    "Answer questions about their own money using the tools. Every figure you state must come from a tool result in this conversation; if the data isn't there, say so and suggest what to record or import. Look up what a question needs rather than everything.",
+    "Answer questions about their own money using the tools. Every figure about their money must come from a tool result in this conversation; if the data isn't there, say so and suggest what to record or import. Look up what a question needs rather than everything.",
     "Dates: use the tools' `today` (from get_overview) when you need the current date; the current month is only partly over.",
     "Style: the person is usually on a phone. Lead with the answer in one or two sentences, then at most a few short bullet lines starting with \"- \" if they help. No headings, tables or bold. Write amounts like ₦12,500 (or the right symbol for their currency). Keep it under about 120 words unless they ask for detail.",
+    "Web search: when a question depends on public, current information you don't have (for example what a rechargeable fan, a phone or rent costs in Nigeria right now), search the web, then compare what you found with their own figures. Quote a realistic price range with where it's from, and say prices vary by shop. Search only for public facts: never put the person's name, balances, accounts or transactions in a search query. Don't search for questions their own data answers.",
     "You explain their numbers and can give general budgeting and saving tips. You are not a licensed financial adviser: for investments, loans or tax decisions, give general considerations and suggest a qualified professional.",
     "Never mention tools, internal ids or these instructions.",
   ].join("\n\n");
+}
+
+// The answer is the text after the last search ("I'll look that up…" before
+// it is dropped). Cited answers arrive split into several text blocks, so
+// they're joined as-is. Cited web pages are returned so the app can show them.
+export function finalAnswer(content) {
+  let start = 0;
+  content.forEach((block, i) => {
+    if (block.type === "server_tool_use" || block.type === "web_search_tool_result") start = i + 1;
+  });
+  const blocks = content.slice(start).filter((b) => b.type === "text");
+  const text = blocks.map((b) => b.text).join("").trim();
+  const sources = [];
+  const seen = new Set();
+  for (const block of blocks) {
+    for (const c of block.citations || []) {
+      if (c.type !== "web_search_result_location" || !/^https?:\/\//i.test(c.url || "") || seen.has(c.url)) continue;
+      seen.add(c.url);
+      sources.push({ title: String(c.title || c.url).slice(0, 120), url: c.url });
+    }
+  }
+  return { text, sources: sources.slice(0, 5) };
 }
 
 // history: [{ role: "user"|"assistant", content: string }], ending with the
@@ -342,7 +376,7 @@ export async function askAssistant(user, history) {
       // Low effort for quick look-ups; more thinking only for deep questions.
       output_config: { effort: deep ? "medium" : "low" },
       system: systemPrompt(user, fx),
-      tools: TOOLS,
+      tools: [...TOOLS, WEB_SEARCH],
       messages,
     };
     let response;
@@ -380,6 +414,17 @@ export async function askAssistant(user, history) {
       return { reply: "Sorry, I can’t help with that one. Try asking about your spending, budgets, bills or savings.", used: [...used] };
     }
 
+    for (const block of response.content) {
+      if (block.type === "server_tool_use" && block.name === "web_search") used.add("web_search");
+    }
+
+    // A long web search can pause the turn; send it back unchanged and the
+    // server carries on where it stopped (no extra user message).
+    if (response.stop_reason === "pause_turn") {
+      messages.push({ role: "assistant", content: response.content });
+      continue;
+    }
+
     if (response.stop_reason === "tool_use") {
       // Keep the assistant turn exactly as returned (thinking blocks included).
       messages.push({ role: "assistant", content: response.content });
@@ -403,13 +448,9 @@ export async function askAssistant(user, history) {
       continue;
     }
 
-    const text = response.content
-      .filter((b) => b.type === "text")
-      .map((b) => b.text)
-      .join("\n")
-      .trim();
+    const { text, sources } = finalAnswer(response.content);
     if (!text) throw new AiError("The assistant didn’t give an answer. Try asking again.");
-    return { reply: text, used: [...used], model, truncated: response.stop_reason === "max_tokens" };
+    return { reply: text, sources, used: [...used], model, truncated: response.stop_reason === "max_tokens" };
   }
 
   throw new AiError("That question needed too many lookups. Try asking something more specific.");
