@@ -7,6 +7,7 @@ import asyncHandler from "../lib/asyncHandler.js";
 import { rateLimit } from "../lib/rateLimit.js";
 import { isDemoEmail } from "../lib/demo.js";
 import { isMissingTable } from "../lib/categories.js";
+import PostalMime from "postal-mime";
 import { processAlert, pasteId } from "../lib/alertImport.js";
 
 // Bank alerts (roadmap 1.8): forward your bank's alert emails to a private
@@ -209,44 +210,77 @@ function normalise(body) {
   };
 }
 
+// Shared by both inbound routes: find the user from the +token, keep Gmail's
+// forwarding confirmation code, or turn the message into a transaction.
+async function handleMail(mail, res) {
+  if (!mail.token) return res.json({ ok: true, ignored: "no recipient token" });
+
+  let inbound;
+  try {
+    inbound = await prisma.inboundAddress.findUnique({ where: { token: mail.token } });
+  } catch (err) {
+    if (isMissingTable(err)) return res.status(503).json({ error: "not ready" });
+    throw err;
+  }
+  // Unknown address: accept so the sender doesn't retry forever.
+  if (!inbound) return res.json({ ok: true, ignored: "unknown address" });
+
+  if (/forwarding-noreply@google\.com/i.test(mail.from) || /gmail forwarding confirmation/i.test(mail.subject)) {
+    const code = /\(#(\d{6,})\)/.exec(mail.subject)?.[1] || /confirmation code:\s*(\d{6,})/i.exec(mail.text)?.[1];
+    if (code) {
+      await prisma.inboundAddress.update({ where: { id: inbound.id }, data: { gmailCode: code, gmailCodeAt: new Date() } });
+    }
+    return res.json({ ok: true, gmailCode: Boolean(code) });
+  }
+
+  const messageId =
+    mail.messageId || "mail:" + crypto.createHash("sha256").update(mail.subject + mail.text + mail.html).digest("hex").slice(0, 32);
+  const result = await processAlert(inbound.userId, {
+    messageId,
+    source: "email",
+    subject: mail.subject,
+    text: mail.text,
+    html: mail.html,
+    emailDate: mail.date,
+    accountId: inbound.accountId,
+  });
+  return res.json({ ok: true, status: result.alert?.status });
+}
+
+const tokenFrom = (addresses) => /\+([a-f0-9]{24})@/i.exec(addresses)?.[1]?.toLowerCase() || null;
+
+// Postmark-style JSON, or a generic { to, from, subject, text, html, ... }.
 inboundRouter.post(
   "/email",
   express.json({ limit: "10mb" }),
   asyncHandler(async (req, res) => {
     if (!authorised(req)) return res.status(401).json({ error: "Unauthorised" });
-    const mail = normalise(req.body || {});
-    if (!mail.token) return res.json({ ok: true, ignored: "no recipient token" });
+    return handleMail(normalise(req.body || {}), res);
+  })
+);
 
-    let inbound;
-    try {
-      inbound = await prisma.inboundAddress.findUnique({ where: { token: mail.token } });
-    } catch (err) {
-      if (isMissingTable(err)) return res.status(503).json({ error: "not ready" });
-      throw err;
-    }
-    // Unknown address: accept so the service doesn't retry forever.
-    if (!inbound) return res.json({ ok: true, ignored: "unknown address" });
-
-    // Gmail's "confirm this forwarding address" email: keep the code for the user.
-    if (/forwarding-noreply@google\.com/i.test(mail.from) || /gmail forwarding confirmation/i.test(mail.subject)) {
-      const code = /\(#(\d{6,})\)/.exec(mail.subject)?.[1] || /confirmation code:\s*(\d{6,})/i.exec(mail.text)?.[1];
-      if (code) {
-        await prisma.inboundAddress.update({ where: { id: inbound.id }, data: { gmailCode: code, gmailCodeAt: new Date() } });
-      }
-      return res.json({ ok: true, gmailCode: Boolean(code) });
-    }
-
-    const messageId =
-      mail.messageId || "mail:" + crypto.createHash("sha256").update(mail.subject + mail.text + mail.html).digest("hex").slice(0, 32);
-    const result = await processAlert(inbound.userId, {
-      messageId,
-      source: "email",
-      subject: mail.subject,
-      text: mail.text,
-      html: mail.html,
-      emailDate: mail.date,
-      accountId: inbound.accountId,
-    });
-    res.json({ ok: true, status: result.alert?.status });
+// Raw email (as received), e.g. from the Cloudflare Email Worker in
+// cloudflare/email-worker.js: { to, from, raw }.
+inboundRouter.post(
+  "/raw",
+  express.json({ limit: "10mb" }),
+  asyncHandler(async (req, res) => {
+    if (!authorised(req)) return res.status(401).json({ error: "Unauthorised" });
+    const { to = "", from = "", raw = "" } = req.body || {};
+    if (!raw) return res.status(400).json({ error: "raw email missing" });
+    const email = await PostalMime.parse(String(raw));
+    const recipients = [to, ...(email.to || []).map((t) => t.address), ...(email.deliveredTo ? [email.deliveredTo] : [])].join(",");
+    return handleMail(
+      {
+        token: tokenFrom(recipients),
+        from: String(email.from?.address || from),
+        subject: String(email.subject || ""),
+        text: email.text || "",
+        html: email.html || "",
+        messageId: String(email.messageId || ""),
+        date: email.date || null,
+      },
+      res
+    );
   })
 );

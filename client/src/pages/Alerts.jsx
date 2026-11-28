@@ -13,8 +13,6 @@ const STATUS = {
   failed: { label: "Couldn’t read", tone: "warn" },
 };
 
-const SAMPLE = "Debit\nAmt:NGN5,000.00\nAcc:069**123\nDes:MOB/UTU/TRF TO TOLU ADE\nDate:27/11/2026\nBal:NGN45,210.50";
-
 function Alerts() {
   const { user } = useAuth();
   const { notify } = useToast();
@@ -204,7 +202,10 @@ function Alerts() {
 
           <form className="panel alerts-card" onSubmit={readPasted}>
             <h2 className="panel-title">Paste an alert</h2>
-            <p className="muted">Copy a bank SMS or email alert and paste it here.</p>
+            <p className="muted">
+              Copy a bank SMS or email alert and paste it below. It looks something like:{" "}
+              <code>Debit Amt:NGN5,000.00 Des:TRF TO TOLU Date:27/11/2026</code>
+            </p>
             <textarea
               className="alerts-paste"
               value={text}
@@ -213,7 +214,7 @@ function Alerts() {
                 setPreview(null);
               }}
               rows={5}
-              placeholder={SAMPLE}
+              placeholder="Paste your alert here…"
               maxLength={5000}
               aria-label="Alert text"
             />
