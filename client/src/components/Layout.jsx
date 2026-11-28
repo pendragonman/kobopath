@@ -23,19 +23,34 @@ import {
   IconBell,
 } from "./icons";
 
-const links = [
-  { to: "/", label: "Dashboard", end: true, Icon: IconOverview },
-  { to: "/accounts", label: "Accounts", Icon: IconWallet },
-  { to: "/net-worth", label: "Net worth", Icon: IconTrend },
-  { to: "/transactions", label: "Transactions", Icon: IconTransactions },
-  { to: "/import", label: "Import", Icon: IconImport },
-  { to: "/alerts", label: "Bank alerts", Icon: IconBell },
-  { to: "/budgets", label: "Budgets", Icon: IconBudget },
-  { to: "/recurring", label: "Recurring", Icon: IconRepeat },
-  { to: "/categories", label: "Categories", Icon: IconTag },
-  { to: "/goals", label: "Goals", Icon: IconGoals },
-  { to: "/reports", label: "Reports", Icon: IconReports },
-  { to: "/settings", label: "Settings", Icon: IconSettings },
+// Grouped so the menu reads at a glance instead of as one long list.
+const groups = [
+  {
+    title: "Overview",
+    links: [
+      { to: "/", label: "Dashboard", end: true, Icon: IconOverview },
+      { to: "/accounts", label: "Accounts", Icon: IconWallet },
+      { to: "/net-worth", label: "Net worth", Icon: IconTrend },
+    ],
+  },
+  {
+    title: "Money in & out",
+    links: [
+      { to: "/transactions", label: "Transactions", Icon: IconTransactions },
+      { to: "/alerts", label: "Bank alerts", Icon: IconBell },
+      { to: "/import", label: "Import", Icon: IconImport },
+      { to: "/recurring", label: "Recurring", Icon: IconRepeat },
+    ],
+  },
+  {
+    title: "Plan",
+    links: [
+      { to: "/budgets", label: "Budgets", Icon: IconBudget },
+      { to: "/goals", label: "Goals", Icon: IconGoals },
+      { to: "/categories", label: "Categories", Icon: IconTag },
+      { to: "/reports", label: "Reports", Icon: IconReports },
+    ],
+  },
 ];
 
 function Layout() {
@@ -102,45 +117,58 @@ function Layout() {
           <span className="brand sidebar-brand">KoboPath</span>
           <ThemeToggle />
         </div>
+        <NavLink
+          to="/settings"
+          className="sidebar-profile"
+          onClick={() => setOpen(false)}
+          aria-label={`${user?.name || "Your profile"}: open profile and settings`}
+        >
+          <span className="sidebar-avatar-ring">
+            <span className="sidebar-avatar-inner">
+              <Avatar name={user?.name} size="lg" />
+            </span>
+          </span>
+          <span className="sidebar-user">{user?.name || "Your profile"}</span>
+          {user?.demo ? (
+            <span className="badge badge-demo">Demo</span>
+          ) : (
+            <span className="sidebar-email">{user?.email}</span>
+          )}
+          <span className="sidebar-profile-link">View profile</span>
+        </NavLink>
+
         <nav className="sidebar-nav" aria-label="Main">
-          {links.map(({ to, label, end, Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              className={({ isActive }) => (isActive ? "active" : "")}
-              onClick={() => setOpen(false)}
-            >
-              <Icon />
-              <span>{label}</span>
-            </NavLink>
+          {groups.map((group) => (
+            <div className="sidebar-group" key={group.title}>
+              <p className="sidebar-group-title">{group.title}</p>
+              {group.links.map(({ to, label, end, Icon }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={end}
+                  className={({ isActive }) => (isActive ? "active" : "")}
+                  onClick={() => setOpen(false)}
+                >
+                  <Icon />
+                  <span>{label}</span>
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
+
         <div className="sidebar-footer">
           <NavLink
             to="/settings"
-            className="sidebar-profile"
+            className={({ isActive }) => `sidebar-footer-link ${isActive ? "active" : ""}`}
             onClick={() => setOpen(false)}
-            aria-label={`${user?.name || "Your profile"} — open settings`}
           >
-            <Avatar name={user?.name} />
-            <span className="sidebar-profile-text">
-              <span className="sidebar-user">{user?.name}</span>
-              {user?.demo ? (
-                <span className="badge badge-demo">Demo</span>
-              ) : (
-                <span className="sidebar-email">{user?.email}</span>
-              )}
-            </span>
+            <IconSettings />
+            <span>Settings</span>
           </NavLink>
-          <button
-            type="button"
-            className="icon-btn sidebar-logout"
-            onClick={logout}
-            aria-label="Log out"
-            title="Log out"
-          >
+          <button type="button" className="sidebar-footer-link sidebar-logout" onClick={logout}>
             <IconLogout />
+            <span>Log out</span>
           </button>
         </div>
       </aside>
