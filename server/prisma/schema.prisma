@@ -44,6 +44,7 @@ model User {
   goals        SavingsGoal[]
   accounts     Account[]
   rules        CategoryRule[]
+  categories   Category[]
 }
 
 model Account {
@@ -121,4 +122,21 @@ model CategoryRule {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+// A user's own category list. Transactions, budgets and rules refer to a
+// category by its name (a plain string), so renaming one updates those rows
+// in the same database transaction (see routes/categories.js).
+model Category {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  // "INCOME", "EXPENSE" or "BOTH" — which forms offer it.
+  kind      String   @default("EXPENSE")
+  color     String   @default("#64748b")
+  archived  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, name])
 }

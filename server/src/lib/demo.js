@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import prisma from "./prisma.js";
+import { ensureCategories, isMissingTable } from "./categories.js";
 
 // Demo accounts let visitors click around a populated dashboard without
 // signing up. Each visit gets its own throwaway user so nobody sees anyone
@@ -166,6 +167,14 @@ export async function createDemoUser() {
       ],
     }),
   ]);
+
+  // Give the demo its category list up front (skipped if the database
+  // hasn't been updated with the categories table yet).
+  try {
+    await ensureCategories(user.id);
+  } catch (err) {
+    if (!isMissingTable(err)) throw err;
+  }
 
   return user;
 }

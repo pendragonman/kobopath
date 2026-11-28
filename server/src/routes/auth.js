@@ -10,6 +10,7 @@ import { generateCode, sendVerificationEmail, sendPasswordResetEmail } from "../
 import { rateLimit } from "../lib/rateLimit.js";
 import asyncHandler from "../lib/asyncHandler.js";
 import { createDemoUser, isDemoEmail, DEMO_TTL_HOURS } from "../lib/demo.js";
+import { isMissingTable } from "../lib/categories.js";
 
 const router = Router();
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
@@ -491,6 +492,12 @@ router.get(
       prisma.savingsGoal.findMany({ where, orderBy: { createdAt: "asc" } }),
       prisma.categoryRule.findMany({ where, orderBy: { createdAt: "asc" } }),
     ]);
+    const categories = await prisma.category
+      .findMany({ where, orderBy: { name: "asc" } })
+      .catch((err) => {
+        if (isMissingTable(err)) return [];
+        throw err;
+      });
 
     const payload = {
       format: "kobopath-export",
@@ -503,6 +510,13 @@ router.get(
         createdAt: user.createdAt,
         signIn: { password: Boolean(user.passwordHash), google: Boolean(user.googleId) },
       },
+      categories: categories.map((c) => ({
+        id: c.id,
+        name: c.name,
+        kind: c.kind,
+        color: c.color,
+        archived: c.archived,
+      })),
       accounts: accounts.map((a) => ({
         id: a.id,
         name: a.name,

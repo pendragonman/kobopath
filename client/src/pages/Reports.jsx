@@ -13,6 +13,7 @@ import {
   Cell,
 } from "recharts";
 import api from "../api";
+import { useCategories } from "../context/CategoriesContext";
 import { useAuth } from "../context/AuthContext";
 import { formatMoney, formatCompact, MONTH_NAMES, notInFuture } from "../format";
 import Banner from "../components/Banner";
@@ -20,6 +21,7 @@ import Banner from "../components/Banner";
 const COLORS = ["#7c3aed", "#0d9488", "#d97706", "#a78bfa", "#3b82f6", "#fbbf24", "#db2777"];
 
 function Reports() {
+  const { colorOf } = useCategories();
   const { user } = useAuth();
   const currency = user?.currency || "NGN";
   const now = new Date();
@@ -188,8 +190,8 @@ function Reports() {
                       rootTabIndex={-1}
                       label
                     >
-                      {byCategory.map((_, i) => (
-                        <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                      {byCategory.map((entry, i) => (
+                        <Cell key={i} fill={colorOf(entry.category) || COLORS[i % COLORS.length]} />
                       ))}
                     </Pie>
                     <Tooltip

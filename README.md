@@ -102,7 +102,8 @@ npm run dev
 
 | Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | PostgreSQL connection string (e.g. Neon) |
+| `DATABASE_URL` | PostgreSQL connection string (e.g. Neon pooler URL, used at runtime) |
+| `DIRECT_URL` | Direct (non-pooled) connection string, used by the Prisma CLI for schema changes |
 | `JWT_SECRET` | Secret used to sign auth tokens |
 | `PORT` | Local port (defaults to `4000`) |
 | `CLIENT_ORIGIN` | Allowed browser origin(s), comma-separated |
@@ -129,6 +130,10 @@ Both halves deploy to Vercel as two separate projects:
 | `server` | `server` | Express app served as a serverless function via `api/index.js` |
 
 Environment variables must be set in each Vercel project (see the tables above). For the API, `CLIENT_ORIGIN` must contain the deployed frontend URL, and the frontend's `VITE_API_URL` must point at the API URL — **including the `/api` suffix**. Since Vite inlines `VITE_*` variables at build time, the frontend must be redeployed after changing them.
+
+### Database schema changes
+
+The API's `vercel-build` script (`server/scripts/vercel-build.mjs`) runs `prisma db push` on **production** deploys, so new tables and columns are created before the new code serves traffic. `db push` refuses changes that would lose data, so it only ever adds. Preview deploys skip it, so unmerged branches never touch the production database. If the push fails (for example `DIRECT_URL` isn't set for Production), the build still succeeds and features that need the new schema fall back safely; fix the variable and redeploy.
 
 Prisma on Vercel requires the additional binary target declared in `prisma/schema.prisma`:
 

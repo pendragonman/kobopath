@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import ThemeToggle from "./ThemeToggle";
 import Avatar from "./Avatar";
+import { CategoriesProvider } from "../context/CategoriesContext";
 import {
   IconOverview,
   IconWallet,
@@ -13,6 +14,7 @@ import {
   IconReports,
   IconSettings,
   IconLogout,
+  IconTag,
 } from "./icons";
 
 const links = [
@@ -21,6 +23,7 @@ const links = [
   { to: "/transactions", label: "Transactions", Icon: IconTransactions },
   { to: "/import", label: "Import", Icon: IconImport },
   { to: "/budgets", label: "Budgets", Icon: IconBudget },
+  { to: "/categories", label: "Categories", Icon: IconTag },
   { to: "/goals", label: "Goals", Icon: IconGoals },
   { to: "/reports", label: "Reports", Icon: IconReports },
   { to: "/settings", label: "Settings", Icon: IconSettings },
@@ -142,7 +145,9 @@ function Layout() {
             </button>
           </div>
         )}
-        <Outlet />
+        <CategoriesProvider>
+          <Outlet />
+        </CategoriesProvider>
       </main>
     </div>
   );
