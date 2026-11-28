@@ -9,6 +9,7 @@ import categoryRoutes from "./routes/categories.js";
 import recurringRoutes from "./routes/recurring.js";
 import aiRoutes from "./routes/ai.js";
 import fxRoutes from "./routes/fx.js";
+import { alertsRouter, inboundRouter } from "./routes/alerts.js";
 import importRoutes from "./routes/imports.js";
 import budgetRoutes from "./routes/budgets.js";
 import goalRoutes from "./routes/goals.js";
@@ -54,6 +55,9 @@ app.use((req, res, next) => {
   next();
 });
 
+// Inbound email (bank alerts) carries its own larger body limit, so it's
+// mounted before the global JSON parser.
+app.use("/api/inbound", inboundRouter);
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/api/health", (req, res) => res.json({ status: "ok" }));
@@ -66,6 +70,7 @@ app.use("/api/categories", categoryRoutes);
 app.use("/api/recurring", recurringRoutes);
 app.use("/api/ai", aiRoutes);
 app.use("/api/fx", fxRoutes);
+app.use("/api/alerts", alertsRouter);
 app.use("/api/import", importRoutes);
 app.use("/api/budgets", budgetRoutes);
 app.use("/api/goals", goalRoutes);

@@ -48,6 +48,8 @@ model User {
   rules        CategoryRule[]
   categories   Category[]
   recurring    RecurringDecision[]
+  inbound      InboundAddress?
+  alerts       BankAlert[]
 }
 
 model Account {
@@ -157,4 +159,43 @@ model RecurringDecision {
   createdAt   DateTime @default(now())
 
   @@unique([userId, recurringId])
+}
+
+// A user's private forwarding address for bank alert emails. The address is
+// <INBOUND_ADDRESS local part>+<token>@<domain>; the token identifies the user.
+model InboundAddress {
+  id          String    @id @default(uuid())
+  userId      String    @unique
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token       String    @unique
+  // Account new alert transactions go into (optional).
+  accountId   String?
+  // Gmail sends a confirmation code to a new forwarding address; it's kept
+  // here so the user can paste it back into Gmail.
+  gmailCode   String?
+  gmailCodeAt DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+// One bank alert received by email or pasted in, and what became of it.
+model BankAlert {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Email Message-ID (or a hash of pasted text), to never process one twice.
+  messageId     String
+  source        String   // "email" or "paste"
+  subject       String?
+  // "imported", "duplicate", "ignored" or "failed"
+  status        String
+  reason        String?
+  transactionId String?
+  amount        Decimal? @db.Decimal(14, 2)
+  type          String?
+  description   String?
+  date          DateTime?
+  createdAt     DateTime @default(now())
+
+  @@unique([userId, messageId])
+  @@index([userId, createdAt])
 }
