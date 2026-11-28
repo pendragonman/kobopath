@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import ThemeToggle from "./ThemeToggle";
+import Avatar from "./Avatar";
 import {
   IconOverview,
   IconWallet,
@@ -11,6 +12,7 @@ import {
   IconGoals,
   IconReports,
   IconSettings,
+  IconLogout,
 } from "./icons";
 
 const links = [
@@ -92,9 +94,30 @@ function Layout() {
           ))}
         </nav>
         <div className="sidebar-footer">
-          <span className="sidebar-user">{user?.name}</span>
-          <button className="btn btn-secondary" onClick={logout}>
-            Log out
+          <NavLink
+            to="/settings"
+            className="sidebar-profile"
+            onClick={() => setOpen(false)}
+            aria-label={`${user?.name || "Your profile"} — open settings`}
+          >
+            <Avatar name={user?.name} />
+            <span className="sidebar-profile-text">
+              <span className="sidebar-user">{user?.name}</span>
+              {user?.demo ? (
+                <span className="badge badge-demo">Demo</span>
+              ) : (
+                <span className="sidebar-email">{user?.email}</span>
+              )}
+            </span>
+          </NavLink>
+          <button
+            type="button"
+            className="icon-btn sidebar-logout"
+            onClick={logout}
+            aria-label="Log out"
+            title="Log out"
+          >
+            <IconLogout />
           </button>
         </div>
       </aside>

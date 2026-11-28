@@ -121,6 +121,10 @@ function toPublicUser(user) {
     email: user.email,
     currency: user.currency,
     demo: isDemoEmail(user.email),
+    createdAt: user.createdAt,
+    // Which sign-in methods the account has, for the Settings profile card.
+    // Never exposes the hash or Google id themselves.
+    signIn: { password: Boolean(user.passwordHash), google: Boolean(user.googleId) },
   };
 }
 
@@ -430,6 +434,24 @@ router.get(
     const user = await prisma.user.findUnique({ where: { id: req.userId } });
     if (!user) return res.status(404).json({ error: "User not found" });
     res.json({ user: toPublicUser(user) });
+  })
+);
+
+// Counts of what the user has stored, for the "Your data" panel in Settings.
+router.get(
+  "/me/stats",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const where = { userId: req.userId };
+    const [accounts, transactions, budgets, goals, rules] = await Promise.all([
+      prisma.account.count({ where }),
+      // A transfer is two rows but one thing the user did.
+      prisma.transaction.count({ where: { ...where, transferGroupId: null } }),
+      prisma.budget.count({ where }),
+      prisma.savingsGoal.count({ where }),
+      prisma.categoryRule.count({ where }),
+    ]);
+    res.json({ accounts, transactions, budgets, goals, rules });
   })
 );
 
