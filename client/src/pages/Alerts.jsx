@@ -88,6 +88,26 @@ function Alerts() {
     load();
   }, [load]);
 
+  // Refresh with visible feedback, so a tap always shows something happened.
+  async function refresh() {
+    setBusy("refresh");
+    await load();
+    setTimeout(() => setBusy((b) => (b === "refresh" ? "" : b)), 400);
+  }
+
+  // While Gmail's confirmation code is awaited, check by ourselves every 5 s
+  // (for up to 10 minutes) so nobody has to keep tapping Refresh.
+  const waitingForCode = Boolean(data && data.emailConfigured && !data.demo && !data.gmailCode);
+  useEffect(() => {
+    if (!waitingForCode) return undefined;
+    const started = Date.now();
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") load();
+      if (Date.now() - started > 10 * 60 * 1000) clearInterval(timer);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [waitingForCode, load]);
+
   async function copyAddress() {
     try {
       await navigator.clipboard.writeText(data.address);
@@ -270,9 +290,12 @@ function Alerts() {
                     <span className="alerts-code">{data.gmailCode}</span>
                   ) : (
                     <>
-                      <em>waiting for Gmail…</em>{" "}
-                      <button type="button" className="link-inline" onClick={load}>
-                        Refresh
+                      <em className="alerts-waiting">
+                        <span className="alerts-waiting-dot" aria-hidden="true" />
+                        waiting for Gmail (checking by itself)…
+                      </em>{" "}
+                      <button type="button" className="btn btn-secondary btn-small" onClick={refresh} disabled={busy === "refresh"}>
+                        {busy === "refresh" ? "Checking…" : "Check now"}
                       </button>
                     </>
                   )}
@@ -306,8 +329,8 @@ function Alerts() {
           <section className="panel alerts-card">
             <div className="panel-head">
               <h2>Recent alerts</h2>
-              <button type="button" className="link-inline" onClick={load}>
-                Refresh
+              <button type="button" className="btn btn-secondary btn-small" onClick={refresh} disabled={busy === "refresh"}>
+                {busy === "refresh" ? "Checking…" : "Refresh"}
               </button>
             </div>
             {data.recent.length === 0 ? (
