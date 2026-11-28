@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTheme } from "../context/ThemeContext";
+import { themeOrigin } from "../themeOrigin";
 
 function SunIcon() {
   return (
@@ -47,7 +48,7 @@ function ThemeToggle({ className = "" }) {
     <button
       type="button"
       className={`theme-switch ${className}`.trim()}
-      onClick={() => setTheme(isDark ? "light" : "dark")}
+      onClick={(event) => setTheme(isDark ? "light" : "dark", themeOrigin(event.currentTarget))}
       aria-label={label}
       title={label}
     >
