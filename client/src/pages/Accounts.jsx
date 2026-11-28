@@ -14,7 +14,12 @@ const ACCOUNT_TYPES = [
   { value: "WALLET", label: "Mobile wallet" },
   { value: "SAVINGS", label: "Savings" },
   { value: "INVESTMENT", label: "Investment" },
+  { value: "LOAN", label: "Loan or debt" },
 ];
+
+// Loans are stored with a negative balance (money owed) but entered as the
+// positive amount you owe, which is how people think about them.
+const isLoan = (type) => type === "LOAN";
 
 const TYPE_LABELS = Object.fromEntries(ACCOUNT_TYPES.map((t) => [t.value, t.label]));
 
@@ -95,7 +100,7 @@ function Accounts() {
     setForm({
       name: account.name,
       type: account.type,
-      openingBalance: String(account.openingBalance),
+      openingBalance: String(isLoan(account.type) ? Math.abs(account.openingBalance) : account.openingBalance),
       claimUnassigned: false,
     });
     setFormError("");
@@ -110,7 +115,10 @@ function Accounts() {
     const payload = {
       name: form.name.trim(),
       type: form.type,
-      openingBalance: form.openingBalance === "" ? 0 : parseFloat(form.openingBalance),
+      openingBalance: (() => {
+        const value = form.openingBalance === "" ? 0 : parseFloat(form.openingBalance);
+        return isLoan(form.type) ? -Math.abs(value) : value;
+      })(),
     };
 
     try {
@@ -317,14 +325,25 @@ function Accounts() {
             </label>
 
             <label>
-              Opening balance
+              {isLoan(form.type) ? "Amount you owe" : "Opening balance"}
               <input
                 type="number"
                 step="0.01"
+                min={isLoan(form.type) ? "0" : undefined}
                 value={form.openingBalance}
                 onChange={(e) => setForm((f) => ({ ...f, openingBalance: e.target.value }))}
                 placeholder="0.00"
               />
+              {isLoan(form.type) && (
+                <span className="field-hint">
+                  Record repayments as transfers from your bank account into this loan.
+                </span>
+              )}
+              {form.type === "CARD" && (
+                <span className="field-hint">
+                  For a credit card, enter what you owe as a negative number.
+                </span>
+              )}
             </label>
 
             {!editingId && data.unassignedCount > 0 && (

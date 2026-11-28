@@ -8,7 +8,11 @@ import asyncHandler from "../lib/asyncHandler.js";
 const router = Router();
 router.use(requireAuth);
 
-const ACCOUNT_TYPES = ["CASH", "BANK", "CARD", "WALLET", "SAVINGS", "INVESTMENT"];
+const ACCOUNT_TYPES = ["CASH", "BANK", "CARD", "WALLET", "SAVINGS", "INVESTMENT", "LOAN"];
+
+// Until the LOAN enum value exists in the database (it's added by the
+// production schema push), saving a loan account fails with this error.
+const enumNotReady = (err) => /invalid input value for enum/i.test(err?.message || "");
 
 // Transfers are stored as a pair of transactions that share a transferGroupId.
 // They move money between the user's own accounts, so they count towards each
@@ -97,9 +101,19 @@ router.post(
       return res.status(409).json({ error: "You already have an account with that name" });
     }
 
-    const account = await prisma.account.create({
-      data: { userId: req.userId, name, type, openingBalance },
-    });
+    let account;
+    try {
+      account = await prisma.account.create({
+        data: { userId: req.userId, name, type, openingBalance },
+      });
+    } catch (err) {
+      if (enumNotReady(err)) {
+        return res.status(503).json({
+          error: "Loan accounts are still being set up. Try again after the next update, or pick another type.",
+        });
+      }
+      throw err;
+    }
 
     // Useful when someone is adopting accounts for the first time: link all the
     // transactions that were recorded before accounts existed.
@@ -140,15 +154,25 @@ router.put(
       }
     }
 
-    const account = await prisma.account.update({
-      where: { id: existing.id },
-      data: {
-        ...(name !== undefined ? { name } : {}),
-        ...(type !== undefined ? { type } : {}),
-        ...(openingBalance !== undefined ? { openingBalance } : {}),
-        ...(archived !== undefined ? { archived } : {}),
-      },
-    });
+    let account;
+    try {
+      account = await prisma.account.update({
+        where: { id: existing.id },
+        data: {
+          ...(name !== undefined ? { name } : {}),
+          ...(type !== undefined ? { type } : {}),
+          ...(openingBalance !== undefined ? { openingBalance } : {}),
+          ...(archived !== undefined ? { archived } : {}),
+        },
+      });
+    } catch (err) {
+      if (enumNotReady(err)) {
+        return res.status(503).json({
+          error: "Loan accounts are still being set up. Try again after the next update, or pick another type.",
+        });
+      }
+      throw err;
+    }
 
     const movements = await movementsFor(req.userId);
     res.json({ account: present(account, movements) });

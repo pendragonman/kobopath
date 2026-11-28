@@ -81,6 +81,12 @@ export async function createDemoUser() {
   ]);
   const accountIds = { bank: bank.id, wallet: wallet.id, cash: cash.id };
 
+  // A car loan gives net worth a liabilities side. Skipped if the database
+  // doesn't have the LOAN account type yet.
+  const loan = await prisma.account
+    .create({ data: { userId: user.id, name: "Car loan", type: "LOAN", openingBalance: -600000 } })
+    .catch(() => null);
+
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const random = makeRandom(20261128);
@@ -124,6 +130,7 @@ export async function createDemoUser() {
   const transfers = [
     { day: 1, amount: 60000, description: "Wallet top-up", from: bank.id, to: wallet.id },
     { day: 2, amount: 15000, description: "ATM withdrawal", from: bank.id, to: cash.id },
+    ...(loan ? [{ day: 20, amount: 30000, description: "Car loan repayment", from: bank.id, to: loan.id }] : []),
   ];
   for (let month = 0; month < HISTORY_MONTHS; month += 1) {
     for (const transfer of transfers) {

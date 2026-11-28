@@ -2,6 +2,7 @@ import { Router } from "express";
 import prisma from "../lib/prisma.js";
 import requireAuth from "../middleware/auth.js";
 import asyncHandler from "../lib/asyncHandler.js";
+import { buildNetWorth } from "../lib/netWorth.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -106,6 +107,26 @@ router.get(
     }
 
     res.json({ year, items: months });
+  })
+);
+
+// Net worth now and at each past month end. Archived accounts are left out,
+// matching the Accounts page total.
+router.get(
+  "/net-worth",
+  asyncHandler(async (req, res) => {
+    const months = Math.min(24, Math.max(2, parseInt(req.query.months, 10) || 12));
+    const accounts = await prisma.account.findMany({
+      where: { userId: req.userId, archived: false },
+      select: { id: true, name: true, type: true, openingBalance: true, createdAt: true },
+    });
+    const transactions = accounts.length
+      ? await prisma.transaction.findMany({
+          where: { userId: req.userId, accountId: { in: accounts.map((a) => a.id) } },
+          select: { accountId: true, type: true, amount: true, date: true },
+        })
+      : [];
+    res.json(buildNetWorth(accounts, transactions, { months }));
   })
 );
 
