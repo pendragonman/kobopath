@@ -150,6 +150,9 @@ body {
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 84px;
+  /* Mobile browsers flash a rectangular highlight on tap that ignores
+     border-radius. Buttons and links have their own :active feedback. */
+  -webkit-tap-highlight-color: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {
