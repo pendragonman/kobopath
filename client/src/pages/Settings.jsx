@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { useToast } from "../components/Toast";
 import Avatar from "../components/Avatar";
+import { CURRENCY_NAMES } from "../format";
 import { themeOrigin } from "../themeOrigin";
 import {
   IconUser,
@@ -179,7 +180,7 @@ function Settings() {
       <div className="settings-grid">
         <form className="panel settings-card" onSubmit={handleSubmit}>
           <SectionHead Icon={IconUser} title="Profile">
-            How your name appears and which currency amounts use.
+            How your name appears and which currency amounts are shown in.
           </SectionHead>
 
           <label className="field">
@@ -188,7 +189,7 @@ function Settings() {
           </label>
 
           <label className="field">
-            Currency
+            Show amounts in
             <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
               {CURRENCIES.map((c) => (
                 <option key={c.code} value={c.code}>
@@ -196,6 +197,11 @@ function Settings() {
                 </option>
               ))}
             </select>
+            <span className="field-hint">
+              Your records are kept in {CURRENCY_NAMES[user?.baseCurrency || "NGN"]}. Choosing another
+              currency converts what you see at today’s exchange rate; nothing you’ve recorded
+              changes.
+            </span>
           </label>
 
           {saveError && (

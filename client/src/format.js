@@ -1,8 +1,33 @@
-const SYMBOLS = { NGN: "₦", USD: "$", EUR: "€", GBP: "£" };
+export const SYMBOLS = { NGN: "₦", USD: "$", EUR: "€", GBP: "£" };
+export const CURRENCY_NAMES = { NGN: "Nigerian naira", USD: "US dollars", EUR: "euros", GBP: "British pounds" };
+
+// Amounts are stored in the home currency (naira). When the user chooses to
+// view another currency, CurrencyGate sets today's rate here and every
+// formatMoney/formatCompact call for that currency converts. Without a rate,
+// amounts are shown in the home currency rather than relabelled (₦210,000
+// must never turn into "$210,000").
+let fx = { base: "NGN", display: "NGN", rate: 1 };
+
+export function setFx(next) {
+  fx = { ...fx, ...next };
+}
+
+export function getFx() {
+  return fx;
+}
+
+// [value, currency] as it should be shown.
+function shown(amount, currency) {
+  const value = Number(amount || 0);
+  if (currency !== fx.display || fx.display === fx.base) return [value, currency];
+  if (fx.rate) return [value * fx.rate, fx.display];
+  return [value, fx.base];
+}
 
 export function formatMoney(amount, currency = "NGN") {
-  const symbol = SYMBOLS[currency] || currency + " ";
-  const value = Number(amount || 0).toLocaleString(undefined, {
+  const [converted, code] = shown(amount, currency);
+  const symbol = SYMBOLS[code] || code + " ";
+  const value = converted.toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
@@ -11,8 +36,8 @@ export function formatMoney(amount, currency = "NGN") {
 
 // Short form for chart axes: ₦1.2M, ₦450.0K, ₦900
 export function formatCompact(amount, currency = "NGN") {
-  const symbol = SYMBOLS[currency] || currency + " ";
-  const value = Number(amount || 0);
+  const [value, code] = shown(amount, currency);
+  const symbol = SYMBOLS[code] || code + " ";
   const abs = Math.abs(value);
 
   // Minus goes before the symbol: −₦150K, not ₦-150K. Whole numbers drop

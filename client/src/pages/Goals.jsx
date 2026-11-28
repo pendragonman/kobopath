@@ -3,6 +3,7 @@ import api from "../api";
 import { useAuth } from "../context/AuthContext";
 import { formatMoney } from "../format";
 import Banner from "../components/Banner";
+import HomeCurrencyTag from "../components/HomeCurrencyTag";
 import Modal from "../components/Modal";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useToast } from "../components/Toast";
@@ -229,7 +230,10 @@ function Goals() {
             </label>
 
             <label>
-              Target amount
+              <span>
+                Target amount
+                <HomeCurrencyTag />
+              </span>
               <input
                 type="number"
                 step="0.01"
