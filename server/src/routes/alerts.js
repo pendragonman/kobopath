@@ -81,6 +81,8 @@ alertsRouter.get(
         // gmailCode holds either Gmail's numeric code or its confirmation link.
         gmailCode: fresh && !isLink(inbound.gmailCode) ? inbound.gmailCode : null,
         gmailLink: fresh && isLink(inbound.gmailCode) ? inbound.gmailCode : null,
+        // A forwarded alert has arrived, so Gmail forwarding is set up.
+        emailWorking: demo ? false : (await prisma.bankAlert.count({ where: { userId: req.userId, source: "email" } })) > 0,
         recent: recent.map(present),
       });
     } catch (err) {
