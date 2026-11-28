@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
 import { formatMoney } from "../format";
-import { CATEGORIES } from "../categories";
+import { useCategories } from "../context/CategoriesContext";
 import { detectDelimiter, parseCsv, guessMapping, buildRows, suggestUnsigned } from "../csv";
 import Banner from "../components/Banner";
 import ConfirmDialog from "../components/ConfirmDialog";
@@ -42,6 +42,7 @@ function Import() {
   const [loadError, setLoadError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
 
+  const { namesFor } = useCategories();
   const [ruleForm, setRuleForm] = useState({ match: "", category: "Other", type: "ANY" });
   const [ruleError, setRuleError] = useState("");
   const [addingRule, setAddingRule] = useState(false);
@@ -322,7 +323,7 @@ function Import() {
               value={ruleForm.category}
               onChange={(event) => setRuleForm((f) => ({ ...f, category: event.target.value }))}
             >
-              {CATEGORIES.map((category) => (
+              {namesFor(ruleForm.type === "ANY" ? null : ruleForm.type, ruleForm.category).map((category) => (
                 <option key={category} value={category}>
                   {category}
                 </option>
@@ -492,7 +493,7 @@ function Import() {
               <label className="import-field">
                 <span>Category when no rule matches</span>
                 <select value={fallbackCategory} onChange={(event) => setFallbackCategory(event.target.value)}>
-                  {CATEGORIES.map((category) => (
+                  {namesFor(null, fallbackCategory).map((category) => (
                     <option key={category} value={category}>
                       {category}
                     </option>

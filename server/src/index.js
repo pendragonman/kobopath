@@ -5,11 +5,11 @@ import authRoutes from "./routes/auth.js";
 import accountRoutes from "./routes/accounts.js";
 import transactionRoutes from "./routes/transactions.js";
 import ruleRoutes from "./routes/rules.js";
+import categoryRoutes from "./routes/categories.js";
 import importRoutes from "./routes/imports.js";
 import budgetRoutes from "./routes/budgets.js";
 import goalRoutes from "./routes/goals.js";
 import reportRoutes from "./routes/reports.js";
-import { CATEGORIES } from "./lib/categories.js";
 
 process.on("unhandledRejection", (err) => {
   console.error("Unhandled rejection:", err);
@@ -54,12 +54,12 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/api/health", (req, res) => res.json({ status: "ok" }));
-app.get("/api/categories", (req, res) => res.json({ items: CATEGORIES }));
 
 app.use("/api/auth", authRoutes);
 app.use("/api/accounts", accountRoutes);
 app.use("/api/transactions", transactionRoutes);
 app.use("/api/rules", ruleRoutes);
+app.use("/api/categories", categoryRoutes);
 app.use("/api/import", importRoutes);
 app.use("/api/budgets", budgetRoutes);
 app.use("/api/goals", goalRoutes);

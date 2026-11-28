@@ -15,6 +15,7 @@ import {
   Legend,
 } from "recharts";
 import api from "../api";
+import { useCategories } from "../context/CategoriesContext";
 import { useAuth } from "../context/AuthContext";
 import { formatMoney, formatCompact, MONTH_NAMES, notInFuture } from "../format";
 import Banner from "../components/Banner";
@@ -23,6 +24,7 @@ import { IconWallet, IconArrowUp, IconArrowDown, IconPiggyBank } from "../compon
 const COLORS = ["#7c3aed", "#0d9488", "#d97706", "#a78bfa", "#3b82f6", "#fbbf24", "#db2777"];
 
 function Dashboard() {
+  const { colorOf } = useCategories();
   const { user } = useAuth();
   const [summary, setSummary] = useState(null);
   const [accounts, setAccounts] = useState(null);
@@ -162,8 +164,8 @@ function Dashboard() {
                       paddingAngle={2}
                       rootTabIndex={-1}
                     >
-                      {byCategory.map((_, i) => (
-                        <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                      {byCategory.map((entry, i) => (
+                        <Cell key={i} fill={colorOf(entry.category) || COLORS[i % COLORS.length]} />
                       ))}
                       <Label
                         position="center"

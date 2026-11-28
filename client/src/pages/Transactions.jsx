@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
 import { formatMoney } from "../format";
-import { CATEGORIES } from "../categories";
+import { useCategories } from "../context/CategoriesContext";
 import Banner from "../components/Banner";
 import Modal from "../components/Modal";
 import ConfirmDialog from "../components/ConfirmDialog";
@@ -13,7 +13,7 @@ function emptyForm() {
   return {
     type: "EXPENSE",
     amount: "",
-    category: CATEGORIES[3],
+    category: "",
     description: "",
     date: new Date().toISOString().slice(0, 10),
     accountId: "",
@@ -24,6 +24,7 @@ function Transactions() {
   const { user } = useAuth();
   const { notify } = useToast();
   const currency = user?.currency || "NGN";
+  const { namesFor, allNames } = useCategories();
 
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
@@ -125,7 +126,8 @@ function Transactions() {
 
   function openCreate() {
     setEditingId(null);
-    setForm({ ...emptyForm(), accountId: accounts[0]?.id || "" });
+    const blank = emptyForm();
+    setForm({ ...blank, category: namesFor(blank.type)[0] || "Other", accountId: accounts[0]?.id || "" });
     setFormError("");
     setShowForm(true);
   }
@@ -217,6 +219,9 @@ function Transactions() {
       <div className="page-header">
         <h1 className="page-title">Transactions</h1>
         <div className="page-header-actions">
+          <Link className="btn btn-secondary" to="/categories">
+            Categories
+          </Link>
           <Link className="btn btn-secondary" to="/import">
             Import CSV
           </Link>
@@ -248,7 +253,7 @@ function Transactions() {
           onChange={(e) => updateFilter("category", e.target.value)}
         >
           <option value="">All categories</option>
-          {CATEGORIES.map((c) => (
+          {allNames.map((c) => (
             <option key={c} value={c}>
               {c}
             </option>
@@ -443,7 +448,14 @@ function Transactions() {
               Type
               <select
                 value={form.type}
-                onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
+                onChange={(e) => {
+                  const type = e.target.value;
+                  // Switch to a category that fits the new type if needed.
+                  setForm((f) => {
+                    const options = namesFor(type);
+                    return { ...f, type, category: options.includes(f.category) ? f.category : options[0] || "" };
+                  });
+                }}
               >
                 <option value="EXPENSE">Expense</option>
                 <option value="INCOME">Income</option>
@@ -468,7 +480,7 @@ function Transactions() {
                 value={form.category}
                 onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
               >
-                {CATEGORIES.map((c) => (
+                {namesFor(form.type, form.category).map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>

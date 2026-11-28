@@ -101,7 +101,7 @@ Deploys are automatic from `main`.
 | Debt / loan payoff planner | YNAB, PocketSmith | ❌ |
 | Recurring + subscription detection | Yes, all | ❌ |
 | Forecasting / what-if | PocketSmith's edge | ❌ |
-| Custom categories + rules | User-editable | ⚠️ keyword rules ✅, categories still hardcoded |
+| Custom categories + rules | User-editable | ✅ editable categories + keyword rules |
 | Shared / household budget | Paid tier everywhere | ❌ single user |
 | Mobile capture (share sheet, offline, quick add) | Native apps | ⚠️ PWA, online-only |
 | Notifications (bill due, weekly digest) | Yes | ❌ |
@@ -110,7 +110,7 @@ Deploys are automatic from `main`.
 | 2FA, session revoke, login throttling | Standard | ⚠️ throttling + lockout only |
 | Privacy policy / terms | Required (NDPR, app stores) | ✅ |
 | Multi-currency transactions + FX | Yes | ⚠️ one currency per user |
-| Data export / portability | Yes | ⚠️ transactions CSV only |
+| Data export / portability | Yes | ✅ full JSON export + transactions CSV |
 
 **Positioning.** KoboPath is now a tracker with real-data ingestion via CSV import and
 multi-account balances. In this category, charts and polish do not differentiate —
@@ -215,7 +215,7 @@ unlocks rules-based categorisation — none of which requires a partner.
 | 0.1 ✅ | **Password reset** (forgot/reset via emailed token) — *shipped `b4a45f7`* | Users with a forgotten password could not recover; blocked any real launch | `server/src/routes/auth.js`, `server/src/lib/mailer.js`, `client/src/pages/Login.jsx`, new `ResetPassword.jsx` | A user can request a reset, receive a short-lived link, set a new password, and log in; old token still valid until expiry | **M** |
 | 0.2 ✅ | **Login throttling** + security headers — *shipped `b4a45f7` (lockout + headers set by hand, no `helmet`)* | Basic brute-force protection | `server/src/index.js`, auth routes | Repeated failed logins are rate-limited per IP/email; `helmet`-style headers present | **S** |
 | 0.3 ✅ | **Privacy policy + terms** pages — *shipped: `/privacy` and `/terms`, linked from the landing footer, sign-up and Settings* | Required by NDPR and app stores | `client/src/pages/`, footer/nav links | Both pages reachable, linked from auth screens and Settings | **S** |
-| 0.4 | **Full account export** (JSON) alongside the CSV | Portability = trust | `server/src/routes/auth.js` | One action downloads transactions, budgets, goals and profile as JSON | **S** |
+| 0.4 ✅ | **Full account export** (JSON) alongside the CSV — *shipped: `GET /api/auth/me/export`, Settings → Your data → Download all data* | Portability = trust | `server/src/routes/auth.js` | One action downloads transactions, budgets, goals and profile as JSON | **S** |
 
 ### Phase 1 — Data ingestion: statement import ⭐ *the wedge*
 
@@ -237,7 +237,7 @@ unlocks rules-based categorisation — none of which requires a partner.
 |---|---|---|---|---|---|
 | 2.1 ✅ | **`Account` entity** (cash/bank/card/savings) + `accountId` on transactions | Unblocks balances, net worth, reconciliation, per-account reports | `schema.prisma`, transactions/budgets/reports routes, client forms + filters | A user can create accounts, attribute every transaction to one, and see a per-account balance — *shipped `43a7a49`* | **L** |
 | 2.1b ✅ | **Transfers** between own accounts | Without this, account balances and reports are wrong | `Transaction` (transfer pair or `type: TRANSFER`) | Moving money between own accounts creates linked entries excluded from income/expense totals — *shipped `43a7a49` via `transferGroupId`* | **M** |
-| 2.2 | **DB-backed categories** | Removes the duplicated constant; enables user categories, metadata, rules and budgets | new `Category` model + migration, replace both `categories.js` files, all pages | Users can add, rename, recolour and archive categories; existing string categories are migrated; nothing breaks | **L** |
+| 2.2 ✅ | **DB-backed categories** — *shipped: `Category` model + `/api/categories`, Categories page. Records still reference categories by name; renames cascade in one transaction instead of a foreign-key migration* | Removes the duplicated constant; enables user categories, metadata, rules and budgets | new `Category` model + migration, replace both `categories.js` files, all pages | Users can add, rename, recolour and archive categories; existing string categories are migrated; nothing breaks | **L** |
 | 2.3 | **Merchant normalisation** | Clean reports and reliable rules | `Transaction.merchant`, a normaliser | Similar descriptions collapse to one merchant name in reports and rules | **M** |
 | 2.4 | **Multi-currency transactions + FX** | International comparability | `Transaction.currency`, rate table/cache | Each transaction stores its currency and a rate; reports convert to the user's display currency | **L** `⛔ needs an FX rate source` |
 

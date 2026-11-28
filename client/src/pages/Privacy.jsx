@@ -181,7 +181,10 @@ const sections = [
           <li>ask for a copy of the personal data we hold about you;</li>
           <li>correct data that’s wrong (you can edit your name and records in the app);</li>
           <li>delete your account and data (Settings → Danger zone);</li>
-          <li>receive your data in a portable format (Settings → Export transactions);</li>
+          <li>
+            receive all your data in a portable format (Settings → Your data → Download all
+            data);
+          </li>
           <li>object to, or ask us to restrict, how we use your data; and</li>
           <li>withdraw consent you’ve given.</li>
         </ul>

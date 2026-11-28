@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
 import { formatMoney, MONTH_NAMES } from "../format";
-import { CATEGORIES } from "../categories";
+import { useCategories } from "../context/CategoriesContext";
 import Banner from "../components/Banner";
 import Modal from "../components/Modal";
 import ConfirmDialog from "../components/ConfirmDialog";
@@ -12,6 +12,7 @@ function Budgets() {
   const { user } = useAuth();
   const { notify } = useToast();
   const currency = user?.currency || "NGN";
+  const { namesFor } = useCategories();
 
   const now = new Date();
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -20,7 +21,7 @@ function Budgets() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ category: CATEGORIES[3], limitAmount: "" });
+  const [form, setForm] = useState({ category: "", limitAmount: "" });
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
@@ -50,13 +51,14 @@ function Budgets() {
   }, [month, year, reloadKey]);
 
   const usedCategories = items.map((b) => b.category);
-  const availableCategories = CATEGORIES.filter((c) => !usedCategories.includes(c));
+  // Budgets track spending, so offer expense categories not budgeted yet.
+  const availableCategories = namesFor("EXPENSE").filter((c) => !usedCategories.includes(c));
   const totalBudgeted = items.reduce((sum, b) => sum + Number(b.limitAmount), 0);
   const totalSpent = items.reduce((sum, b) => sum + b.spent, 0);
 
   function openForm() {
     setForm({
-      category: availableCategories[0] || CATEGORIES[0],
+      category: availableCategories[0] || "",
       limitAmount: "",
     });
     setFormError("");
@@ -75,7 +77,7 @@ function Budgets() {
         year,
       });
       setShowForm(false);
-      setForm({ category: CATEGORIES[3], limitAmount: "" });
+      setForm({ category: "", limitAmount: "" });
       setReloadKey((k) => k + 1);
       notify("Budget saved");
     } catch (err) {

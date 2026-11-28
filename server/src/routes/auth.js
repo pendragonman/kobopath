@@ -10,6 +10,7 @@ import { generateCode, sendVerificationEmail, sendPasswordResetEmail } from "../
 import { rateLimit } from "../lib/rateLimit.js";
 import asyncHandler from "../lib/asyncHandler.js";
 import { createDemoUser, isDemoEmail, DEMO_TTL_HOURS } from "../lib/demo.js";
+import { isMissingTable } from "../lib/categories.js";
 
 const router = Router();
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
@@ -468,6 +469,102 @@ router.get(
       prisma.categoryRule.count({ where }),
     ]);
     res.json({ accounts, transactions, budgets, goals, rules });
+  })
+);
+
+// Everything the user has stored, as one JSON download (roadmap 0.4).
+// Deliberately leaves out secrets: password hash, Google id, verification
+// codes, reset tokens and lockout state.
+const money = (value) => (value === null || value === undefined ? null : Number(value));
+
+router.get(
+  "/me/export",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const where = { userId: req.userId };
+    const user = await prisma.user.findUnique({ where: { id: req.userId } });
+    if (!user) return res.status(404).json({ error: "User not found" });
+
+    const [accounts, transactions, budgets, goals, rules] = await Promise.all([
+      prisma.account.findMany({ where, orderBy: { createdAt: "asc" } }),
+      prisma.transaction.findMany({ where, orderBy: { date: "asc" } }),
+      prisma.budget.findMany({ where, orderBy: [{ year: "asc" }, { month: "asc" }] }),
+      prisma.savingsGoal.findMany({ where, orderBy: { createdAt: "asc" } }),
+      prisma.categoryRule.findMany({ where, orderBy: { createdAt: "asc" } }),
+    ]);
+    const categories = await prisma.category
+      .findMany({ where, orderBy: { name: "asc" } })
+      .catch((err) => {
+        if (isMissingTable(err)) return [];
+        throw err;
+      });
+
+    const payload = {
+      format: "kobopath-export",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      profile: {
+        name: user.name,
+        email: user.email,
+        currency: user.currency,
+        createdAt: user.createdAt,
+        signIn: { password: Boolean(user.passwordHash), google: Boolean(user.googleId) },
+      },
+      categories: categories.map((c) => ({
+        id: c.id,
+        name: c.name,
+        kind: c.kind,
+        color: c.color,
+        archived: c.archived,
+      })),
+      accounts: accounts.map((a) => ({
+        id: a.id,
+        name: a.name,
+        type: a.type,
+        openingBalance: money(a.openingBalance),
+        archived: a.archived,
+        createdAt: a.createdAt,
+      })),
+      transactions: transactions.map((t) => ({
+        id: t.id,
+        date: t.date,
+        type: t.type,
+        amount: money(t.amount),
+        category: t.category,
+        description: t.description,
+        accountId: t.accountId,
+        transferGroupId: t.transferGroupId,
+        createdAt: t.createdAt,
+      })),
+      budgets: budgets.map((b) => ({
+        id: b.id,
+        category: b.category,
+        limitAmount: money(b.limitAmount),
+        month: b.month,
+        year: b.year,
+        createdAt: b.createdAt,
+      })),
+      goals: goals.map((g) => ({
+        id: g.id,
+        name: g.name,
+        targetAmount: money(g.targetAmount),
+        currentAmount: money(g.currentAmount),
+        targetDate: g.targetDate,
+        createdAt: g.createdAt,
+      })),
+      rules: rules.map((r) => ({
+        id: r.id,
+        match: r.match,
+        category: r.category,
+        type: r.type,
+        priority: r.priority,
+        createdAt: r.createdAt,
+      })),
+    };
+
+    const day = new Date().toISOString().slice(0, 10);
+    res.setHeader("Content-Disposition", `attachment; filename="kobopath-export-${day}.json"`);
+    res.json(payload);
   })
 );
 
