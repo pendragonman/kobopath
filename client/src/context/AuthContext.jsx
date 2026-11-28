@@ -56,6 +56,12 @@ export function AuthProvider({ children }) {
     await api.post("/auth/resend-code", { email });
   }
 
+  // Starts a throwaway session with sample data (see server/src/lib/demo.js).
+  async function startDemo() {
+    const res = await api.post("/auth/demo");
+    applySession(res.data);
+  }
+
   async function loginWithGoogle(idToken) {
     const res = await api.post("/auth/google", { idToken });
     applySession(res.data);
@@ -100,6 +106,7 @@ export function AuthProvider({ children }) {
         verifyEmail,
         resendCode,
         loginWithGoogle,
+        startDemo,
         logout,
         forgotPassword,
         resetPassword,

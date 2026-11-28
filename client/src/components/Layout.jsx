@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import ThemeToggle from "./ThemeToggle";
 import {
@@ -26,7 +26,13 @@ const links = [
 
 function Layout() {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+
+  function leaveDemoForSignup() {
+    logout();
+    navigate("/signup");
+  }
 
   // Close the drawer with Escape, and stop the page scrolling behind it.
   useEffect(() => {
@@ -103,6 +109,16 @@ function Layout() {
       )}
 
       <main className="content">
+        {user?.demo && (
+          <div className="banner banner-info demo-banner" role="status">
+            <span>
+              You’re exploring a demo with sample data. Changes are wiped within 24 hours.
+            </span>
+            <button type="button" className="btn btn-primary" onClick={leaveDemoForSignup}>
+              Create your free account
+            </button>
+          </div>
+        )}
         <Outlet />
       </main>
     </div>

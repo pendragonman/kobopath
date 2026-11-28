@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import {
   IconWallet,
   IconTransactions,
@@ -40,10 +41,224 @@ function Sparkline({ className = "" }) {
   );
 }
 
-function Ring({ percent = 78, label, sub }) {
+/* --- Motion helpers ------------------------------------------------------ */
+
+function usePrefersReducedMotion() {
+  const query = "(prefers-reduced-motion: reduce)";
+  const [reduced, setReduced] = useState(
+    () => typeof window !== "undefined" && window.matchMedia?.(query).matches
+  );
+  useEffect(() => {
+    const media = window.matchMedia?.(query);
+    if (!media) return;
+    const onChange = () => setReduced(media.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+  return reduced;
+}
+
+// Tracks whether an element is on screen, and whether it ever has been.
+function useInView(ref, threshold = 0.3) {
+  const [inView, setInView] = useState(false);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setInView(true);
+      setSeen(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setInView(entry.isIntersecting);
+        if (entry.isIntersecting) setSeen(true);
+      },
+      { threshold }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [ref, threshold]);
+  return { inView, seen };
+}
+
+// Counts from 0 up to `target` once `start` turns true.
+function useCountUp(target, start, reduced, duration = 1400) {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    if (!start) return;
+    if (reduced) {
+      setValue(target);
+      return;
+    }
+    let frame;
+    const began = performance.now();
+    const tick = (now) => {
+      const progress = Math.min(1, (now - began) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setValue(Math.round(target * eased));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, start, reduced, duration]);
+  return value;
+}
+
+const naira = (value) => `₦${Math.round(value).toLocaleString("en-NG")}`;
+
+/* --- Interactive balance chart ------------------------------------------- */
+
+const BALANCE_HISTORY = [
+  318400, 335200, 329800, 352600, 347100, 371900, 365300, 398700, 391200, 428500, 419800, 482300,
+];
+
+const CHART_W = 200;
+const CHART_H = 56;
+
+function balancePoints() {
+  const min = Math.min(...BALANCE_HISTORY);
+  const max = Math.max(...BALANCE_HISTORY);
+  const today = new Date();
+  return BALANCE_HISTORY.map((value, index) => {
+    const date = new Date(today);
+    date.setDate(today.getDate() - (BALANCE_HISTORY.length - 1 - index) * 7);
+    return {
+      value,
+      x: (index / (BALANCE_HISTORY.length - 1)) * CHART_W,
+      y: 6 + (1 - (value - min) / (max - min)) * (CHART_H - 12),
+      label: index === BALANCE_HISTORY.length - 1
+        ? "Today"
+        : date.toLocaleDateString("en-GB", { day: "numeric", month: "short" }),
+    };
+  });
+}
+
+function BalanceChart({ drawn }) {
+  const points = useMemo(balancePoints, []);
+  const [active, setActive] = useState(null);
+  const [touched, setTouched] = useState(false);
+  const line = points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+
+  function indexFromEvent(event) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    return Math.round(ratio * (points.length - 1));
+  }
+
+  function onPointer(event) {
+    setActive(indexFromEvent(event));
+    setTouched(true);
+  }
+
+  function onKeyDown(event) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    setTouched(true);
+    setActive((current) => {
+      const from = current ?? points.length - 1;
+      const next = from + (event.key === "ArrowRight" ? 1 : -1);
+      return Math.min(points.length - 1, Math.max(0, next));
+    });
+  }
+
+  const point = active === null ? null : points[active];
+  const pct = point ? (point.x / CHART_W) * 100 : 0;
+  const top = point ? (point.y / CHART_H) * 100 : 0;
+  // Keep the tooltip inside the chart: above the dot when it sits low, below
+  // it when it sits high.
+  const tipBelow = top < 50;
+
+  return (
+    <div className={`lp-chart${drawn ? " is-drawn" : ""}`}>
+      <div
+        className="lp-chart-hit"
+        tabIndex={0}
+        role="group"
+        aria-label="Balance over the last 12 weeks. Use the left and right arrow keys to read values."
+        onPointerDown={onPointer}
+        onPointerMove={onPointer}
+        onPointerLeave={(event) => event.pointerType === "mouse" && setActive(null)}
+        onKeyDown={onKeyDown}
+        onBlur={() => setActive(null)}
+      >
+        <svg
+          className="lp-spark lp-dash-spark"
+          viewBox={`0 0 ${CHART_W} ${CHART_H}`}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient id="lp-chart-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--lp-mint)" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="var(--lp-mint)" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <polygon
+            className="lp-chart-area"
+            points={`${line} ${CHART_W},${CHART_H} 0,${CHART_H}`}
+            fill="url(#lp-chart-fill)"
+          />
+          <polyline
+            points={line}
+            fill="none"
+            stroke="var(--lp-mint)"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+
+        {point && (
+          <>
+            <span className="lp-chart-guide" style={{ left: `${pct}%` }} aria-hidden="true" />
+            <span
+              className="lp-chart-dot"
+              style={{ left: `${pct}%`, top: `${top}%` }}
+              aria-hidden="true"
+            />
+            <span
+              className="lp-chart-tip"
+              style={{
+                left: `${pct}%`,
+                top: `${top}%`,
+                transform: tipBelow
+                  ? `translate(-${pct}%, 14px)`
+                  : `translate(-${pct}%, calc(-100% - 14px))`,
+              }}
+            >
+              <strong>{naira(point.value)}</strong>
+              <span>{point.label}</span>
+            </span>
+          </>
+        )}
+      </div>
+      <p className={`lp-chart-hint${touched ? " is-hidden" : ""}`} aria-hidden="true">
+        Tap or drag across the chart
+      </p>
+      <span className="lp-sr-only" aria-live="polite">
+        {point ? `${point.label}: ${naira(point.value)}` : ""}
+      </span>
+    </div>
+  );
+}
+
+function Ring({ percent = 78, label, sub, animated = false, filled: fill = true }) {
   const r = 34;
   const c = 2 * Math.PI * r;
   const filled = (percent / 100) * c;
+  const reduced = usePrefersReducedMotion();
+  const shown = useCountUp(percent, animated && fill, reduced, 1200);
+  const arc = animated
+    ? {
+        pathLength: 100,
+        strokeDasharray: "100 100",
+        strokeDashoffset: fill ? 100 - percent : 100,
+        className: "lp-ring-arc",
+      }
+    : { strokeDasharray: `${filled} ${c - filled}` };
   return (
     <div className="lp-ring-wrap">
       <svg className="lp-ring" viewBox="0 0 84 84" aria-hidden="true">
@@ -56,27 +271,54 @@ function Ring({ percent = 78, label, sub }) {
           stroke="var(--lp-mint)"
           strokeWidth="8"
           strokeLinecap="round"
-          strokeDasharray={`${filled} ${c - filled}`}
           transform="rotate(-90 42 42)"
+          {...arc}
         />
       </svg>
-      <span className="lp-ring-value">{percent}%</span>
+      <span className="lp-ring-value">{animated ? shown : percent}%</span>
       {label && <span className="lp-ring-label">{label}</span>}
       {sub && <span className="lp-ring-sub">{sub}</span>}
     </div>
   );
 }
 
-function Transactions() {
-  const rows = [
-    { name: "Salary — Paystack", meta: "Today · Income", amount: "+₦210,000", tone: "in" },
-    { name: "Jumia", meta: "Yesterday · Shopping", amount: "−₦12,400", tone: "out" },
-    { name: "Uber", meta: "Mon · Transport", amount: "−₦3,200", tone: "out" },
-  ];
+/* --- Live activity feed -------------------------------------------------- */
+
+const INITIAL_ROWS = [
+  { name: "Salary — Paystack", meta: "Today · Income", amount: "+₦210,000", tone: "in" },
+  { name: "Jumia", meta: "Yesterday · Shopping", amount: "−₦12,400", tone: "out" },
+  { name: "Uber", meta: "Mon · Transport", amount: "−₦3,200", tone: "out" },
+];
+
+const INCOMING_ROWS = [
+  { name: "Chicken Republic", meta: "Just now · Food", amount: "−₦4,850", tone: "out" },
+  { name: "Freelance invoice", meta: "Just now · Income", amount: "+₦65,000", tone: "in" },
+  { name: "Bolt", meta: "Just now · Transport", amount: "−₦2,700", tone: "out" },
+  { name: "IKEDC token", meta: "Just now · Bills", amount: "−₦15,000", tone: "out" },
+  { name: "Shoprite", meta: "Just now · Food", amount: "−₦18,300", tone: "out" },
+  { name: "Transfer from Opay", meta: "Just now · Income", amount: "+₦20,000", tone: "in" },
+  { name: "Netflix", meta: "Just now · Entertainment", amount: "−₦4,400", tone: "out" },
+];
+
+function Transactions({ live = false }) {
+  const [rows, setRows] = useState(() => INITIAL_ROWS.map((row, i) => ({ ...row, id: `seed-${i}` })));
+  const next = useRef(0);
+
+  useEffect(() => {
+    if (!live) return;
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      const row = INCOMING_ROWS[next.current % INCOMING_ROWS.length];
+      next.current += 1;
+      setRows((current) => [{ ...row, id: `live-${next.current}`, fresh: true }, ...current].slice(0, 3));
+    }, 3200);
+    return () => clearInterval(timer);
+  }, [live]);
+
   return (
     <ul className="lp-rows">
       {rows.map((row) => (
-        <li key={row.name} className="lp-row">
+        <li key={row.id} className={`lp-row${row.fresh ? " is-new" : ""}`}>
           <span className={`lp-row-dot ${row.tone}`} aria-hidden="true" />
           <span className="lp-row-main">
             <span className="lp-row-name">{row.name}</span>
@@ -89,6 +331,93 @@ function Transactions() {
   );
 }
 
+/* --- Dashboard preview --------------------------------------------------- */
+
+function DashboardPreview({ onDemo, demoBusy, demoError }) {
+  const ref = useRef(null);
+  const reduced = usePrefersReducedMotion();
+  const { inView, seen } = useInView(ref);
+  const started = seen || reduced;
+
+  const balance = useCountUp(482300, started, reduced);
+  const income = useCountUp(210000, started, reduced);
+  const spending = useCountUp(86400, started, reduced);
+  const saved = useCountUp(123600, started, reduced);
+
+  return (
+    <div className="lp-preview-wrap" id="preview" ref={ref}>
+      <div
+        className="lp-window"
+        role="group"
+        aria-label="Preview of the KoboPath dashboard with sample data"
+      >
+        <div className="lp-window-bar" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </div>
+        <div className="lp-dash">
+          <div className="lp-dash-head">
+            <div>
+              <span className="lp-dash-eyebrow">Total balance</span>
+              <strong className="lp-dash-balance">{naira(balance)}</strong>
+            </div>
+            <div className="lp-dash-delta">
+              <span className="lp-chip lp-chip-in">+12.4%</span>
+              <span className="lp-dash-period">this month</span>
+            </div>
+          </div>
+
+          <BalanceChart drawn={started} />
+
+          <div className="lp-dash-stats">
+            <div className="lp-mini">
+              <span className="lp-mini-label">Income</span>
+              <span className="lp-mini-value in">+{naira(income)}</span>
+            </div>
+            <div className="lp-mini">
+              <span className="lp-mini-label">Spending</span>
+              <span className="lp-mini-value">−{naira(spending)}</span>
+            </div>
+            <div className="lp-mini">
+              <span className="lp-mini-label">Saved</span>
+              <span className="lp-mini-value">{naira(saved)}</span>
+            </div>
+          </div>
+
+          <div className="lp-dash-grid">
+            <div className="lp-panel">
+              <span className="lp-panel-title">Monthly budget</span>
+              <Ring percent={78} label="used" sub="₦78k of ₦100k" animated filled={started} />
+            </div>
+            <div className="lp-panel">
+              <span className="lp-panel-title">Recent activity</span>
+              <Transactions live={inView && !reduced} />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="lp-demo-cta">
+        <button
+          type="button"
+          className="lp-btn lp-btn-ghost lp-btn-lg"
+          onClick={onDemo}
+          disabled={demoBusy}
+        >
+          {demoBusy ? "Opening demo…" : "Explore the live demo →"}
+        </button>
+        <p className="lp-hero-note">Real app, sample data. No sign-up needed.</p>
+        {demoError && (
+          <p className="lp-demo-error" role="alert">
+            {demoError}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 const BADGES = [
   { Icon: IconWallet, position: "lp-badge--tl", label: "Accounts" },
   { Icon: IconTransactions, position: "lp-badge--tr", label: "Transactions" },
@@ -98,6 +427,23 @@ const BADGES = [
 
 function Landing() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const { startDemo } = useAuth();
+  const navigate = useNavigate();
+  const [demoBusy, setDemoBusy] = useState(false);
+  const [demoError, setDemoError] = useState("");
+
+  async function openDemo() {
+    setDemoBusy(true);
+    setDemoError("");
+    try {
+      await startDemo();
+      window.scrollTo(0, 0);
+      navigate("/");
+    } catch (err) {
+      setDemoError(err.response?.data?.error || "We couldn’t open the demo. Please try again.");
+      setDemoBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -201,58 +547,15 @@ function Landing() {
                 Log in
               </Link>
             </div>
-            <p className="lp-hero-note">Free while in beta · No card required</p>
+            <p className="lp-hero-note">
+              Free while in beta · No card required ·{" "}
+              <button type="button" className="lp-demo-link" onClick={openDemo} disabled={demoBusy}>
+                {demoBusy ? "Opening demo…" : "Try the live demo"}
+              </button>
+            </p>
           </div>
 
-          <div className="lp-preview-wrap" id="preview">
-            <div className="lp-window" role="img" aria-label="Preview of the KoboPath dashboard">
-              <div className="lp-window-bar" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-              </div>
-              <div className="lp-dash">
-                <div className="lp-dash-head">
-                  <div>
-                    <span className="lp-dash-eyebrow">Total balance</span>
-                    <strong className="lp-dash-balance">₦482,300</strong>
-                  </div>
-                  <div className="lp-dash-delta">
-                    <span className="lp-chip lp-chip-in">+12.4%</span>
-                    <span className="lp-dash-period">this month</span>
-                  </div>
-                </div>
-
-                <Sparkline className="lp-dash-spark" />
-
-                <div className="lp-dash-stats">
-                  <div className="lp-mini">
-                    <span className="lp-mini-label">Income</span>
-                    <span className="lp-mini-value in">+₦210,000</span>
-                  </div>
-                  <div className="lp-mini">
-                    <span className="lp-mini-label">Spending</span>
-                    <span className="lp-mini-value">−₦86,400</span>
-                  </div>
-                  <div className="lp-mini">
-                    <span className="lp-mini-label">Saved</span>
-                    <span className="lp-mini-value">₦123,600</span>
-                  </div>
-                </div>
-
-                <div className="lp-dash-grid">
-                  <div className="lp-panel">
-                    <span className="lp-panel-title">Monthly budget</span>
-                    <Ring percent={78} label="used" sub="₦78k of ₦100k" />
-                  </div>
-                  <div className="lp-panel">
-                    <span className="lp-panel-title">Recent activity</span>
-                    <Transactions />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <DashboardPreview onDemo={openDemo} demoBusy={demoBusy} demoError={demoError} />
         </section>
 
         <section className="lp-features" id="features" aria-labelledby="lp-features-title">
