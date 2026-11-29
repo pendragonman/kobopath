@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import jwt from "jsonwebtoken";
 import express, { Router } from "express";
 import { z } from "zod";
 import prisma from "../lib/prisma.js";
@@ -189,6 +190,25 @@ alertsRouter.post(
   })
 );
 
+// The Android app's token: it can only send SMS alerts (POST /api/inbound/sms),
+// lasts a year, and stops working when the user makes a new alerts address
+// ("Disconnect"), because it carries that address's token.
+alertsRouter.post(
+  "/device-token",
+  asyncHandler(async (req, res) => {
+    const user = await prisma.user.findUnique({ where: { id: req.userId }, select: { name: true, email: true } });
+    if (isDemoEmail(user?.email)) return res.status(403).json({ error: "The Android app works with your own account, not the demo." });
+    try {
+      const inbound = await getOrCreateInbound(req.userId);
+      const token = jwt.sign({ userId: req.userId, scope: "sms", a: inbound.token }, process.env.JWT_SECRET, { expiresIn: "365d" });
+      const api = `${req.protocol}://${req.get("host")}/api`;
+      res.json({ token, api, name: String(user?.name || "").split(/\s+/)[0] || "you" });
+    } catch (err) {
+      return notReady(res, err);
+    }
+  })
+);
+
 // ---- Inbound email webhook (called by the email service) ----------------
 
 export const inboundRouter = Router();
@@ -294,6 +314,80 @@ async function handleMail(mail, res) {
   });
   return res.json({ ok: true, status: result.alert?.status });
 }
+
+// ---- SMS from the Android app ------------------------------------------
+
+const smsLimiter = rateLimit({
+  keyPrefix: "alert-sms",
+  windowMs: 15 * 60 * 1000,
+  max: 120,
+  message: "Too many messages at once. Try again in a few minutes.",
+});
+
+const smsSchema = z.object({
+  messages: z
+    .array(
+      z.object({
+        text: z.string().trim().min(10).max(2000),
+        sender: z.string().trim().max(40).optional(),
+        receivedAt: z.number().int().positive().optional(),
+      })
+    )
+    .min(1)
+    .max(20),
+});
+
+async function deviceUser(req) {
+  const header = req.headers.authorization || "";
+  if (!header.startsWith("Bearer ")) return null;
+  let payload;
+  try {
+    payload = jwt.verify(header.slice(7), process.env.JWT_SECRET);
+  } catch {
+    return null;
+  }
+  if (payload.scope !== "sms" || !payload.userId || !payload.a) return null;
+  const inbound = await prisma.inboundAddress.findUnique({ where: { userId: payload.userId } });
+  return inbound && inbound.token === payload.a ? inbound : null;
+}
+
+inboundRouter.post(
+  "/sms",
+  smsLimiter,
+  express.json({ limit: "200kb" }),
+  asyncHandler(async (req, res) => {
+    let inbound;
+    try {
+      inbound = await deviceUser(req);
+    } catch (err) {
+      return notReady(res, err);
+    }
+    if (!inbound) return res.status(401).json({ error: "This phone is no longer connected. Connect it again from KoboPath." });
+    const parsed = smsSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: "Nothing to add" });
+
+    const results = [];
+    for (const message of parsed.data.messages) {
+      const result = await processAlert(inbound.userId, {
+        messageId: pasteId(message.text), // same id as sharing it, so the two never double up
+        source: "sms",
+        subject: message.sender || null,
+        text: message.text,
+        emailDate: message.receivedAt ? new Date(message.receivedAt) : null,
+        accountId: inbound.accountId,
+      });
+      const a = result.alert;
+      results.push({
+        status: a.status,
+        repeat: Boolean(result.repeat),
+        type: a.type,
+        amount: a.amount === null ? null : Number(a.amount),
+        description: a.description,
+      });
+    }
+    res.json({ results });
+  })
+);
 
 const tokenFrom = (addresses) => /\+([a-f0-9]{24})@/i.exec(addresses)?.[1]?.toLowerCase() || null;
 

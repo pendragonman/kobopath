@@ -10,6 +10,9 @@ function requireAuth(req, res, next) {
 
   try {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
+    // Scoped tokens (e.g. the Android app's "sms" token) only work on the
+    // routes made for them, never on the rest of the API.
+    if (payload.scope) return res.status(401).json({ error: "Invalid or expired token" });
     req.userId = payload.userId;
     next();
   } catch {

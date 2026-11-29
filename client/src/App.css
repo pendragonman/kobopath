@@ -3712,3 +3712,11 @@ html.theme-transition .segmented-option svg {
   color: var(--text-h);
   font-size: 16px; /* 16px stops phones zooming in on focus */
 }
+
+.alerts-android {
+  border-color: var(--accent-border);
+  background:
+    radial-gradient(120% 120% at 100% 0%, rgba(var(--accent-rgb), 0.14), transparent 60%),
+    var(--bg-soft);
+}
+.android-note { display: block; margin-top: 6px; }

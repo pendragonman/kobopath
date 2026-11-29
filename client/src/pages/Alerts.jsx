@@ -15,6 +15,75 @@ const STATUS = {
   failed: { label: "Couldn’t read", tone: "warn" },
 };
 
+const APK_URL = "https://github.com/pendragonman/kobopath/releases/download/android-latest/kobopath.apk";
+const isAndroid = () => /android/i.test(navigator.userAgent);
+
+// Fully automatic on Android: the KoboPath app reads bank SMS as they arrive.
+// "Connect the app" hands it a key that can only add SMS alerts.
+function AndroidAppCard({ demo }) {
+  const { notify } = useToast();
+  const [link, setLink] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function prepare() {
+    setBusy(true);
+    try {
+      const res = await api.post("/alerts/device-token");
+      const params = new URLSearchParams({ token: res.data.token, api: res.data.api, name: res.data.name });
+      const url = `kobopath://connect?${params}`;
+      setLink(url);
+      window.location.href = url;
+    } catch (err) {
+      notify(err.response?.data?.error || "Couldn’t connect the app. Try again.", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel alerts-card alerts-android">
+      <h2 className="panel-title">Automatic: the KoboPath Android app</h2>
+      <p className="muted">
+        Every bank SMS is added the moment it arrives, with no tapping. Only bank alerts are sent; OTPs and
+        personal messages never leave your phone.
+      </p>
+      {demo ? (
+        <p className="muted">The Android app works with your own account.</p>
+      ) : (
+        <ol className="share-steps">
+          <li>
+            <strong>Install the app.</strong>{" "}
+            <a className="btn btn-primary btn-small" href={APK_URL}>
+              Download for Android
+            </a>
+            <span className="muted small android-note">
+              {" "}
+              Open the downloaded file and tap Install. If Android asks, allow installing from Chrome.
+            </span>
+          </li>
+          <li>
+            <strong>Connect it to your account.</strong>{" "}
+            {isAndroid() ? (
+              <button type="button" className="btn btn-secondary btn-small" onClick={prepare} disabled={busy}>
+                {busy ? "Connecting…" : "Connect the app"}
+              </button>
+            ) : (
+              <span className="muted">Open this page in Chrome on your Android phone and tap “Connect the app”.</span>
+            )}
+            {link && (
+              <span className="muted small android-note">
+                {" "}
+                Nothing happened? Make sure the app is installed, then <a href={link}>tap here</a>.
+              </span>
+            )}
+          </li>
+          <li>In the app, tap <strong>Allow</strong> so it can read bank SMS. That’s it.</li>
+        </ol>
+      )}
+    </section>
+  );
+}
+
 // The easy path for everyone: install KoboPath once, then long-press a bank
 // SMS → Share → KoboPath. (Android; iPhones can paste instead.)
 function ShareCard() {
@@ -25,7 +94,7 @@ function ShareCard() {
 
   return (
     <section className="panel alerts-card alerts-share">
-      <h2 className="panel-title">Easiest: share your bank SMS</h2>
+      <h2 className="panel-title">One tap: share a bank SMS</h2>
       {ios ? (
         <p className="muted">
           On iPhone, sharing to KoboPath isn’t available yet. Copy the SMS and paste it below
@@ -193,6 +262,8 @@ function Alerts() {
 
       {data && (
         <>
+          {!isIOS() && <AndroidAppCard demo={data.demo} />}
+
           <ShareCard />
 
           <form className="panel alerts-card" onSubmit={readPasted}>
@@ -359,7 +430,7 @@ function Alerts() {
                       <div className="alerts-item-main">
                         <strong>{a.description || a.subject || "Bank alert"}</strong>
                         <span className="muted small">
-                          {a.source === "email" ? "Email" : "Pasted"} ·{" "}
+                          {a.source === "email" ? "Email" : a.source === "sms" ? "SMS" : "Pasted"} ·{" "}
                           {new Date(a.date || a.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
                           {a.reason ? ` · ${a.reason}` : ""}
                         </span>
