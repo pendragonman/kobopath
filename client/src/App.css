@@ -3687,3 +3687,28 @@ html.theme-transition .segmented-option svg {
 @media (prefers-reduced-motion: reduce) {
   .safe-amount, .safe-breakdown { animation: none; }
 }
+
+/* Import: password for a protected PDF statement */
+.import-unlock {
+  margin: 12px 0;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-bg);
+}
+.import-unlock p { margin: 0 0 10px; }
+.import-unlock .small { margin: 8px 0 0; }
+.import-unlock-row {
+  display: flex;
+  gap: 8px;
+}
+.import-unlock-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-h);
+  font-size: 16px; /* 16px stops phones zooming in on focus */
+}

@@ -54,6 +54,9 @@ function Import() {
   const [upload, setUpload] = useState(null);
   const [reading, setReading] = useState(false);
   const [fileError, setFileError] = useState("");
+  // A password-protected PDF waiting for its password: { file, incorrect }.
+  const [locked, setLocked] = useState(null);
+  const [pdfPassword, setPdfPassword] = useState("");
   const [accountId, setAccountId] = useState("");
   const [fallbackCategory, setFallbackCategory] = useState("Other");
   const [preview, setPreview] = useState(null);
@@ -216,12 +219,30 @@ function Import() {
   async function handleFile(event) {
     const file = event.target.files?.[0];
     setFileError("");
+    setLocked(null);
+    setPdfPassword("");
     resetOutputs();
     if (!file) return;
+    try {
+      await readFile(file);
+    } finally {
+      event.target.value = "";
+    }
+  }
 
+  async function unlockPdf(event) {
+    event.preventDefault();
+    if (!locked || !pdfPassword) return;
+    setFileError("");
+    await readFile(locked.file, pdfPassword);
+  }
+
+  async function readFile(file, password) {
     setReading(true);
     try {
-      const table = await readStatement(file);
+      const table = await readStatement(file, { password });
+      setLocked(null);
+      setPdfPassword("");
       // Skip any account-details lines above the real column headings.
       const headerIndex = findHeaderRow(table);
       const body = table.slice(headerIndex + 1);
@@ -239,14 +260,20 @@ function Import() {
       setUpload({ name: file.name, table, headers, records: body, skippedTop: headerIndex, mapping: { ...mapping, unsigned } });
     } catch (err) {
       setUpload(null);
+      if (!(err instanceof UnsupportedFileError) && err?.name !== "PdfPasswordError") console.error("Statement read failed:", err);
+      if (err?.name === "PdfPasswordError") {
+        setLocked({ file, incorrect: err.incorrect });
+        return;
+      }
       setFileError(
         err instanceof UnsupportedFileError
           ? err.message
-          : "We couldn’t read that file. Try saving it as .xlsx or CSV and upload it again."
+          : file.name.toLowerCase().endsWith(".pdf")
+            ? "We couldn’t read that PDF. If your bank offers Excel or CSV, try that instead."
+            : "We couldn’t read that file. Try saving it as .xlsx or CSV and upload it again."
       );
     } finally {
       setReading(false);
-      event.target.value = "";
     }
   }
 
@@ -495,8 +522,8 @@ function Import() {
         </div>
 
         <p className="muted">
-          Download a statement from your bank or wallet app as <strong>Excel (.xlsx)</strong> or{" "}
-          <strong>CSV</strong>, then choose the file. Nothing is saved until you look the preview
+          Download a statement from your bank or wallet app as <strong>PDF</strong>,{" "}
+          <strong>Excel (.xlsx)</strong> or <strong>CSV</strong>, then choose the file. Nothing is saved until you look the preview
           over and press import.
         </p>
 
@@ -504,12 +531,38 @@ function Import() {
           <span>Statement file</span>
           <input
             type="file"
-            accept=".csv,.xlsx,.xls,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+            accept=".pdf,.csv,.xlsx,.xls,.txt,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
             onChange={handleFile}
             disabled={reading}
           />
         </label>
         {reading && <p className="muted">Reading your statement…</p>}
+
+        {locked && !reading && (
+          <form className="import-unlock" onSubmit={unlockPdf}>
+            <p>
+              <strong>{locked.file.name}</strong> is protected with a password.{" "}
+              {locked.incorrect
+                ? "That password didn’t work. Try again."
+                : "Banks often use your account number, date of birth, or a code sent with the email."}
+            </p>
+            <div className="import-unlock-row">
+              <input
+                type="password"
+                value={pdfPassword}
+                onChange={(e) => setPdfPassword(e.target.value)}
+                placeholder="PDF password"
+                aria-label="PDF password"
+                autoComplete="off"
+                autoFocus
+              />
+              <button type="submit" className="btn btn-primary" disabled={!pdfPassword}>
+                Open
+              </button>
+            </div>
+            <p className="muted small">The password is only used here, on your phone, to open the file. It isn’t sent or saved.</p>
+          </form>
+        )}
 
         <Banner>{fileError}</Banner>
 
