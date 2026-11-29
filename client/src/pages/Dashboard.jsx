@@ -19,6 +19,7 @@ import { useCategories } from "../context/CategoriesContext";
 import { useAuth } from "../context/AuthContext";
 import { formatMoney, formatCompact, MONTH_NAMES, notInFuture, dueLabel } from "../format";
 import Banner from "../components/Banner";
+import SafeToSpend from "../components/SafeToSpend";
 import { IconWallet, IconArrowUp, IconArrowDown, IconPiggyBank, IconRepeat } from "../components/icons";
 
 const COLORS = ["#7c3aed", "#0d9488", "#d97706", "#a78bfa", "#3b82f6", "#fbbf24", "#db2777"];
@@ -121,6 +122,8 @@ function Dashboard() {
       <h1 className="page-title">Dashboard</h1>
 
       <Banner>{error}</Banner>
+
+      <SafeToSpend currency={currency} />
 
       <div className="stat-cards">
         <div className="stat-card-lg">

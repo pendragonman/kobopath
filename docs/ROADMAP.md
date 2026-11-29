@@ -212,7 +212,7 @@ unlocks rules-based categorisation — none of which requires a partner.
 > import statements every month. So the order is
 > 1. **1.8 Bank alerts** and **1.10 Share an SMS** (shipped): one tap per alert; Gmail forwarding is an advanced option.
 > 1b. **1.11 Android app that reads bank SMS**: zero taps, for everyone on Android.
-> 2. **3.1 Safe-to-spend** on the dashboard: the one number people check daily.
+> 2. **3.1 Safe-to-spend** (shipped): the one number people check daily.
 > 3. **0.5 Dependency security updates.**
 > 4. **1.4 PDF statements**, **1.9 WhatsApp logging**, then **7.1 bank connections (Mono/Okra)** once there are users to justify the cost.
 
@@ -267,7 +267,7 @@ unlocks rules-based categorisation — none of which requires a partner.
 
 | # | Item | Why | Effort |
 |---|---|---|---|
-| 3.1 | **Safe-to-spend / left-to-budget** on the dashboard | The single number users want daily | **S** |
+| 3.1 ✅ | **Safe-to-spend** on the dashboard — *shipped: money in everyday accounts (cash, bank, wallet) minus recurring bills due before the next detected income (or month end), shown per day with a breakdown; the money assistant uses the same figure* | The single number users want daily | **S** |
 | 3.2 | **Budget rollover + category groups + weekly mode** | Where YNAB-style method depth starts | **L** |
 | 3.3 | **Budget-vs-actual history** (past months) | Turns budgets into feedback instead of a static page | **M** |
 | 3.4 | **Debt tracking + payoff planner** (snowball/avalanche) | Distinct feature; high intent | **L** |

@@ -4,6 +4,7 @@ import { buildNetWorth } from "./netWorth.js";
 import { detectRecurring } from "./recurring.js";
 import { AiError, isOutOfCredit } from "./ai.js";
 import { BASE_CURRENCY, rateFor } from "./fx.js";
+import { safeToSpendFor } from "../routes/recurring.js";
 
 // The AI money assistant (roadmap 7.3): answers questions about the signed-in
 // user's own money. Claude doesn't get a dump of the account; it calls the
@@ -122,6 +123,12 @@ export const TOOLS = [
     name: "get_recurring",
     description:
       "Bills, subscriptions and regular income detected from history, with typical amount, how often, and next expected date. Use for 'what's due', 'what are my subscriptions', 'can I afford' questions.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "get_safe_to_spend",
+    description:
+      "How much the person can safely spend: money in everyday accounts (cash, bank, wallet) minus bills expected before their next income (or month end), as a total and per day, with the bills listed. The same figure the dashboard shows. Use for 'how much can I spend', 'can I afford' and daily-budget questions.",
     input_schema: { type: "object", properties: {}, additionalProperties: false },
   },
 ];
@@ -291,6 +298,21 @@ async function runTool(userId, name, input = {}) {
           overdue: r.overdue,
           monthly_equivalent: r.monthlyAmount,
         })),
+      };
+    }
+    case "get_safe_to_spend": {
+      const s = await safeToSpendFor(userId, now);
+      return {
+        has_everyday_accounts: s.hasAccounts,
+        in_everyday_accounts: s.available,
+        accounts_counted: s.accountsCounted,
+        bills_before_then: s.bills,
+        bills_total: s.billsTotal,
+        until: s.until,
+        until_is: s.untilKind === "payday" ? `next income (${s.paydayName || "payday"})` : "end of month",
+        days_left: s.days,
+        safe_to_spend: s.safeToSpend,
+        per_day: s.perDay,
       };
     }
     default:

@@ -3597,3 +3597,93 @@ html.theme-transition .segmented-option svg {
 .assistant-sources a:hover {
   border-color: var(--accent-border);
 }
+
+/* Safe to spend (dashboard headline) */
+.safe-card {
+  position: relative;
+  margin-bottom: 20px;
+  padding: 22px 22px 18px;
+  border-radius: 18px;
+  border: 1px solid var(--accent-border);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(var(--accent-rgb), 0.18), transparent 60%),
+    var(--bg-soft);
+  overflow: hidden;
+}
+.safe-card.safe-tight { border-color: rgba(217, 119, 6, 0.45); background: radial-gradient(120% 140% at 0% 0%, rgba(217, 119, 6, 0.16), transparent 60%), var(--bg-soft); }
+.safe-card.safe-short { border-color: rgba(239, 68, 68, 0.45); background: radial-gradient(120% 140% at 0% 0%, rgba(239, 68, 68, 0.16), transparent 60%), var(--bg-soft); }
+.safe-label {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.safe-tight .safe-label { color: var(--accent-3); }
+.safe-short .safe-label { color: var(--danger); }
+.safe-amount {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(32px, 9vw, 44px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--text-h);
+  animation: safe-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.safe-per {
+  font-family: var(--sans, inherit);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text);
+}
+.safe-sub {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--text);
+}
+.safe-empty .btn { margin-top: 12px; }
+.safe-toggle {
+  margin-top: 12px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.safe-breakdown {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  animation: safe-rise 0.3s ease-out;
+}
+.safe-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: 14px;
+  color: var(--text-h);
+}
+.safe-row span { min-width: 0; overflow-wrap: anywhere; }
+.safe-row strong { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.safe-bill strong { color: var(--danger); font-weight: 600; }
+.safe-total {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  font-weight: 700;
+}
+.safe-note { margin: 10px 0 0; font-size: 12px; color: var(--text); }
+@keyframes safe-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .safe-amount, .safe-breakdown { animation: none; }
+}

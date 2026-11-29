@@ -5,6 +5,7 @@ import requireAuth from "../middleware/auth.js";
 import asyncHandler from "../lib/asyncHandler.js";
 import { detectRecurring } from "../lib/recurring.js";
 import { isMissingTable } from "../lib/categories.js";
+import { computeSafeToSpend } from "../lib/safeToSpend.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -64,6 +65,34 @@ router.get(
         dueNext30Days: sum(next30, "amount"),
       },
     });
+  })
+);
+
+// Account balances: opening balance plus every transaction (transfers too).
+async function balancesFor(userId) {
+  const [accounts, rows] = await Promise.all([
+    prisma.account.findMany({ where: { userId }, select: { id: true, name: true, type: true, openingBalance: true, archived: true } }),
+    prisma.transaction.groupBy({ by: ["accountId", "type"], where: { userId, accountId: { not: null } }, _sum: { amount: true } }),
+  ]);
+  const movement = new Map();
+  for (const row of rows) {
+    const value = Number(row._sum.amount || 0);
+    movement.set(row.accountId, (movement.get(row.accountId) || 0) + (row.type === "INCOME" ? value : -value));
+  }
+  return accounts.map((a) => ({ ...a, balance: Number(a.openingBalance) + (movement.get(a.id) || 0) }));
+}
+
+// Exported so the money assistant can use the same figure.
+export async function safeToSpendFor(userId, today = new Date()) {
+  const [accounts, found, decisions] = await Promise.all([balancesFor(userId), detectFor(userId), decisionsFor(userId)]);
+  const recurring = found.filter((item) => decisions.map.get(item.id) !== "DISMISSED");
+  return computeSafeToSpend(accounts, recurring, today);
+}
+
+router.get(
+  "/safe-to-spend",
+  asyncHandler(async (req, res) => {
+    res.json(await safeToSpendFor(req.userId));
   })
 );
 
