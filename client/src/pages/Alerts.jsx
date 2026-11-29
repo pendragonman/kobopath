@@ -398,7 +398,7 @@ function Alerts() {
               </ol>
 
               <label className="field alerts-account">
-                Put alert transactions in
+                If KoboPath can’t tell which bank an alert is from, put it in
                 <select value={data.accountId || ""} onChange={(e) => saveAccount(e.target.value)}>
                   <option value="">No specific account</option>
                   {accounts.map((a) => (
@@ -451,7 +451,9 @@ function Alerts() {
             )}
             <p className="muted small">
               Added alerts appear in <Link to="/transactions">Transactions</Link>, sorted by your
-              rules{data.demo ? "" : " and the AI assistant if it’s switched on"}.
+              rules{data.demo ? "" : " and the AI assistant if it’s switched on"}. Each one goes into the
+              account for its bank (OPay, GTBank, Moniepoint…); KoboPath adds that account, with the
+              balance from the alert, the first time it sees a new bank.
             </p>
           </section>
         </>
