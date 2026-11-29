@@ -114,7 +114,13 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }.format(amount)
         val sign = if (r.optString("type") == "INCOME") "+" else "−"
         val what = r.optString("description").ifBlank { "Bank transaction" }
-        return if (money.isEmpty()) what else "$sign$money · $what"
+        val account = if (r.isNull("account")) "" else r.optString("account")
+        val where = when {
+            account.isBlank() -> ""
+            r.optBoolean("newAccount") -> " · new $account account"
+            else -> " · $account"
+        }
+        return (if (money.isEmpty()) what else "$sign$money · $what") + where
     }
 
     companion object {

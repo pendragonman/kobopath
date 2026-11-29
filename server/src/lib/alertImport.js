@@ -5,6 +5,7 @@ import { orderRules, categorize } from "./categorize.js";
 import { aiEnabled, readAlertWithAI, suggestCategories } from "./ai.js";
 import { ensureCategories, isMissingTable, DEFAULT_CATEGORIES } from "./categories.js";
 import { isDemoEmail } from "./demo.js";
+import { identifyBank, accountForBank } from "./banks.js";
 
 const DAY = 86400000;
 
@@ -35,7 +36,10 @@ async function pickCategory(userId, tx, useAi) {
 
 // Turns one alert into a transaction (or records why it didn't) and returns
 // the BankAlert row. Safe to call twice with the same messageId.
-export async function processAlert(userId, { messageId, source, subject, text, html, emailDate, accountId, dryRun = false }) {
+// sender: the SMS sender ID or email From, used to put the transaction in
+// that bank's account (created if needed). accountId is the fallback when the
+// bank can't be told.
+export async function processAlert(userId, { messageId, source, sender, subject, text, html, emailDate, accountId, dryRun = false }) {
   const existing = dryRun ? null : await prisma.bankAlert.findUnique({ where: { userId_messageId: { userId, messageId } } });
   if (existing) return { alert: existing, repeat: true };
 
@@ -52,7 +56,7 @@ export async function processAlert(userId, { messageId, source, subject, text, h
     try {
       const ai = await readAlertWithAI(`${subject || ""}\n${text || ""}\n${html ? html.replace(/<[^>]+>/g, " ") : ""}`);
       if (ai) {
-        tx = { ...ai, date: parseAlertDate(ai.date) || tx?.date || null, description: tx?.description || ai.description };
+        tx = { ...ai, date: parseAlertDate(ai.date) || tx?.date || null, description: tx?.description || ai.description, balance: tx?.balance ?? null };
         readBy = "ai";
         reason = null;
       }
@@ -70,7 +74,8 @@ export async function processAlert(userId, { messageId, source, subject, text, h
 
   const date = tx.date || (emailDate ? new Date(emailDate) : new Date());
   const category = await pickCategory(userId, tx, useAi);
-  const preview = { ...tx, date, category, readBy };
+  const bank = identifyBank({ sender, subject });
+  const preview = { ...tx, date, category, readBy, bank: bank?.name || null };
   if (dryRun) return { preview };
 
   // Same day (±1), same direction and amount, already recorded → duplicate.
@@ -106,9 +111,9 @@ export async function processAlert(userId, { messageId, source, subject, text, h
     return { alert };
   }
 
-  let account = null;
-  if (accountId) {
-    account = await prisma.account.findFirst({ where: { id: accountId, userId, archived: false }, select: { id: true } });
+  let account = await accountForBank(userId, bank, tx);
+  if (!account && accountId) {
+    account = await prisma.account.findFirst({ where: { id: accountId, userId, archived: false }, select: { id: true, name: true } });
   }
   const created = await prisma.transaction.create({
     data: { userId, type: tx.type, amount: tx.amount, category, description: tx.description, date, accountId: account?.id || null },
@@ -116,5 +121,5 @@ export async function processAlert(userId, { messageId, source, subject, text, h
   const alert = await prisma.bankAlert.create({
     data: { ...base, status: "imported", reason: readBy === "ai" ? "Read by AI" : null, transactionId: created.id, amount: tx.amount, type: tx.type, description: tx.description, date },
   });
-  return { alert, transaction: created };
+  return { alert, transaction: created, account: account ? { name: account.name, created: Boolean(account.created) } : null };
 }

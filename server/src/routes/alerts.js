@@ -306,6 +306,7 @@ async function handleMail(mail, res) {
   const result = await processAlert(inbound.userId, {
     messageId,
     source: "email",
+    sender: mail.from,
     subject: mail.subject,
     text: mail.text,
     html: mail.html,
@@ -371,6 +372,7 @@ inboundRouter.post(
       const result = await processAlert(inbound.userId, {
         messageId: pasteId(message.text), // same id as sharing it, so the two never double up
         source: "sms",
+        sender: message.sender || null,
         subject: message.sender || null,
         text: message.text,
         emailDate: message.receivedAt ? new Date(message.receivedAt) : null,
@@ -383,6 +385,8 @@ inboundRouter.post(
         type: a.type,
         amount: a.amount === null ? null : Number(a.amount),
         description: a.description,
+        account: result.account?.name || null,
+        newAccount: Boolean(result.account?.created),
       });
     }
     res.json({ results });

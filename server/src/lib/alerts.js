@@ -105,6 +105,15 @@ function findAmount(text) {
   return null;
 }
 
+// The balance after the transaction ("Bal: NGN11,294.88", "Avail Bal …").
+function findBalance(text) {
+  const labelled = field(text, "avail(?:able)? bal(?:ance)?|cleared bal(?:ance)?|balance|bal");
+  const m = labelled && /([\d,]+(?:\.\d{1,2})?)/.exec(labelled.replace(/(NGN|N|₦)\s*/i, ""));
+  if (m && money(m[1]) !== null) return money(m[1]);
+  const loose = /\bbal(?:ance)?\b[^\d₦]{0,25}(?:NGN|₦|\bN)?\s?([\d,]+(?:\.\d{1,2})?)/i.exec(text);
+  return loose ? money(loose[1]) : null;
+}
+
 function findDescription(text) {
   const labelled = field(text, "description|desc|des|narration|narrative|remarks?|details");
   if (labelled) return labelled.replace(/\s+/g, " ").slice(0, 200);
@@ -116,6 +125,9 @@ function findDescription(text) {
     const verb = /\breceived\b/i.test(sentence[0]) ? "From" : "To";
     return `${verb} ${sentence[1].trim()}`.slice(0, 200);
   }
+  // "Your account has been debited with NGN2,700.00 for transfer to BOLT."
+  const purpose = /\b(?:debited|credited)\b[^\n]{0,60}?\bfor\s+(.+?)(?=\s*(?:[.\n]|\bavail|\bbal(?:ance)?\b|\bon\s+\d|$))/i.exec(text);
+  if (purpose) return purpose[1].trim().replace(/^the\s+/i, "").slice(0, 200);
   return null;
 }
 
@@ -146,6 +158,6 @@ export function parseAlert({ text, html, subject } = {}) {
   return {
     ok: true,
     confident: Boolean(description),
-    transaction: { type, amount, description: description || null, date },
+    transaction: { type, amount, description: description || null, date, balance: findBalance(body) },
   };
 }
