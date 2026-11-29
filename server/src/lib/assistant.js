@@ -370,6 +370,9 @@ export async function askAssistant(user, history) {
   // Turned off for the rest of this question if the API rejects web search
   // (for example when it's disabled for the Anthropic organization).
   let webSearch = true;
+  // Server-side refusal fallback on Opus; dropped first if a request with web
+  // search is rejected, in case the two don't combine.
+  let serverFallback = true;
 
   for (let step = 0; step < MAX_TOOL_ROUNDS; step += 1) {
     const remaining = DEADLINE_MS - (Date.now() - started);
@@ -388,7 +391,7 @@ export async function askAssistant(user, history) {
     let response;
     try {
       const options = { timeout: remaining, maxRetries: 0 };
-      response = deep
+      response = deep && serverFallback
         ? // On Opus, a safety-classifier decline is retried on a fallback
           // model inside the same call. (Haiku has no server-side fallback.)
           await getClient().beta.messages.create(
@@ -411,8 +414,13 @@ export async function askAssistant(user, history) {
       if (err instanceof Anthropic.RateLimitError) throw new AiError("The assistant is busy right now. Try again in a minute.", 429);
       // A request the API rejects only because of web search: answer without it.
       if (webSearch && err instanceof Anthropic.BadRequestError && !messages.some(hasServerToolBlocks)) {
-        console.error("Assistant: web search rejected, answering without it:", err.message);
-        webSearch = false;
+        if (deep && serverFallback) {
+          console.error("Assistant: request with web search rejected; retrying without the refusal fallback:", err.message);
+          serverFallback = false;
+        } else {
+          console.error("Assistant: web search rejected, answering without it:", err.message);
+          webSearch = false;
+        }
         step -= 1;
         continue;
       }
