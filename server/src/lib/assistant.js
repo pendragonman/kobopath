@@ -320,6 +320,9 @@ function systemPrompt(user, fx) {
   ].join("\n\n");
 }
 
+const hasServerToolBlocks = (m) =>
+  Array.isArray(m.content) && m.content.some((b) => b.type === "server_tool_use" || b.type === "web_search_tool_result");
+
 // The answer is the text after the last search ("I'll look that up…" before
 // it is dropped). Cited answers arrive split into several text blocks, so
 // they're joined as-is. Cited web pages are returned so the app can show them.
@@ -364,6 +367,9 @@ export async function askAssistant(user, history) {
   const messages = history.map((m) => ({ role: m.role, content: m.content }));
   const used = new Set();
   const started = Date.now();
+  // Turned off for the rest of this question if the API rejects web search
+  // (for example when it's disabled for the Anthropic organization).
+  let webSearch = true;
 
   for (let step = 0; step < MAX_TOOL_ROUNDS; step += 1) {
     const remaining = DEADLINE_MS - (Date.now() - started);
@@ -376,7 +382,7 @@ export async function askAssistant(user, history) {
       // Low effort for quick look-ups; more thinking only for deep questions.
       output_config: { effort: deep ? "medium" : "low" },
       system: systemPrompt(user, fx),
-      tools: [...TOOLS, WEB_SEARCH],
+      tools: webSearch ? [...TOOLS, WEB_SEARCH] : TOOLS,
       messages,
     };
     let response;
@@ -403,6 +409,13 @@ export async function askAssistant(user, history) {
         throw new AiError("The assistant is out of credit. Top up the Anthropic account to use it again.", 503);
       }
       if (err instanceof Anthropic.RateLimitError) throw new AiError("The assistant is busy right now. Try again in a minute.", 429);
+      // A request the API rejects only because of web search: answer without it.
+      if (webSearch && err instanceof Anthropic.BadRequestError && !messages.some(hasServerToolBlocks)) {
+        console.error("Assistant: web search rejected, answering without it:", err.message);
+        webSearch = false;
+        step -= 1;
+        continue;
+      }
       if (err instanceof Anthropic.APIError) {
         console.error("Assistant request failed:", err.status, err.message);
         throw new AiError("The assistant couldn’t answer just now. Try again in a minute.");
