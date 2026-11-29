@@ -213,7 +213,7 @@ unlocks rules-based categorisation — none of which requires a partner.
 > 1. **1.8 Bank alerts** and **1.10 Share an SMS** (shipped): one tap per alert; Gmail forwarding is an advanced option.
 > 1b. **1.11 Android app that reads bank SMS**: zero taps, for everyone on Android.
 > 2. **3.1 Safe-to-spend** (shipped): the one number people check daily.
-> 3. **0.5 Dependency security updates.**
+> 3. **0.5 Dependency security updates** (shipped; Prisma 7 later for the CLI-only advisories).
 > 4. **1.4 PDF statements**, **1.9 WhatsApp logging**, then **7.1 bank connections (Mono/Okra)** once there are users to justify the cost.
 
 ### Phase 0 — Must fix before public launch
@@ -224,7 +224,7 @@ unlocks rules-based categorisation — none of which requires a partner.
 | 0.2 ✅ | **Login throttling** + security headers — *shipped `b4a45f7` (lockout + headers set by hand, no `helmet`)* | Basic brute-force protection | `server/src/index.js`, auth routes | Repeated failed logins are rate-limited per IP/email; `helmet`-style headers present | **S** |
 | 0.3 ✅ | **Privacy policy + terms** pages — *shipped: `/privacy` and `/terms`, linked from the landing footer, sign-up and Settings* | Required by NDPR and app stores | `client/src/pages/`, footer/nav links | Both pages reachable, linked from auth screens and Settings | **S** |
 | 0.4 ✅ | **Full account export** (JSON) alongside the CSV — *shipped: `GET /api/auth/me/export`, Settings → Your data → Download all data* | Portability = trust | `server/src/routes/auth.js` | One action downloads transactions, budgets, goals and profile as JSON | **S** |
-| 0.5 | **Dependency security updates** | `npm audit` flags high-severity advisories in `axios` (and its `follow-redirects`) and `react-router` in the client | `client/package.json` | `npm audit --omit=dev` clean on client and server; app smoke-tested after upgrading | **S** |
+| 0.5 ✅ | **Dependency security updates** — *shipped: client clean (axios, follow-redirects, react-router); server: express deps, zod 4 (with plain-English error messages), nodemailer 10, google-auth-library 11. Left: advisories inside the Prisma CLI's config loader (build time only), fixed by moving to Prisma 7* | `npm audit` flags high-severity advisories in `axios` (and its `follow-redirects`) and `react-router` in the client | `client/package.json` | `npm audit --omit=dev` clean on client and server; app smoke-tested after upgrading | **S** |
 
 ### Phase 1 — Data ingestion: statement import ⭐ *the wedge*
 
