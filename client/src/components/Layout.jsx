@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { PENDING_SHARE_KEY } from "../share";
+import { useFreshStart } from "../freshStart";
 import { useAuth } from "../context/AuthContext";
 import ThemeToggle from "./ThemeToggle";
 import Avatar from "./Avatar";
@@ -57,6 +58,7 @@ function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  useFreshStart();
 
   // Someone shared a bank SMS while logged out: finish adding it after login.
   useEffect(() => {
