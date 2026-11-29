@@ -7,7 +7,7 @@ const MONTHS = {
   jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
 };
 
-const DATE_HINTS = ["date", "transaction date", "posted", "value date"];
+const DATE_HINTS = ["date", "transaction date", "posted", "value date", "trans. time", "transaction time", "time"];
 const DESC_HINTS = [
   "description",
   "narration",

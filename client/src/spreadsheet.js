@@ -7,6 +7,8 @@
 //   .xlsx             — modern Excel (read-excel-file, loaded only when needed)
 //   .xls (HTML)       — many banks' "Excel" downloads are really an HTML table
 //   .xls (XML 2003)   — SpreadsheetML, another common bank export
+//   .pdf              — text-based PDF statements, password-protected ones
+//                       included (pdfStatement.js); not scanned images
 // Not supported: legacy binary .xls (Excel 97–2003) — the user is asked to
 // re-save it as .xlsx or CSV, which every spreadsheet app can do.
 
@@ -70,7 +72,7 @@ function readSpreadsheetMl(text) {
   return largestSheet(sheets);
 }
 
-export async function readStatement(file) {
+export async function readStatement(file, options = {}) {
   const name = file.name.toLowerCase();
   const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
 
@@ -89,10 +91,15 @@ export async function readStatement(file) {
     );
   }
 
+  // %PDF → text-based PDF statement (scanned ones are explained, not read).
   if (startsWith(head, [0x25, 0x50, 0x44, 0x46])) {
-    throw new UnsupportedFileError(
-      "PDF statements aren’t supported yet. Ask your bank for an Excel or CSV download, or use your bank app’s “export” option."
-    );
+    const { readPdfStatement, PdfNoTextError } = await import("./pdfStatement");
+    try {
+      return await readPdfStatement(file, options.password);
+    } catch (err) {
+      if (err instanceof PdfNoTextError) throw new UnsupportedFileError(err.message);
+      throw err;
+    }
   }
 
   const text = (await file.text()).replace(/^﻿/, "");

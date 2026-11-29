@@ -42,7 +42,8 @@ const sections = [
 
         <h3>Statement imports</h3>
         <p>
-          When you import a statement (CSV or Excel), the file is read in your browser. Only the rows you
+          When you import a statement (PDF, CSV or Excel), the file is read in your browser. If a PDF
+          has a password, the password is used only on your device to open it and is never sent to us. Only the rows you
           review and confirm are sent to us; the file itself is never uploaded or kept. KoboPath
           does not connect to your bank and never asks for bank logins.
         </p>
