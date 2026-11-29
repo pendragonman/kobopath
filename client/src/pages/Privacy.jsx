@@ -58,6 +58,16 @@ const sections = [
           address at any time to stop forwarding.
         </p>
 
+        <h3>The KoboPath Android app</h3>
+        <p>
+          If you install the Android app and allow it to read SMS, it checks each message on your
+          phone and sends us only those that look like bank alerts (an amount, a debit or credit, and
+          an account or balance). Messages with one-time passwords or codes, and personal messages,
+          are never sent. For each bank SMS we keep the sender name (for example your bank) and what
+          was recorded, as with other alerts. You can disconnect the app at any time, in the app or by
+          making a new alerts address on the Bank alerts page.
+        </p>
+
         <h3>Security information</h3>
         <ul>
           <li>
