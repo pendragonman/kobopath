@@ -5,7 +5,7 @@ package app.kobopath
 object BankSms {
     private val money = Regex("""(NGN|₦|\bN)\s?\d[\d,]*(\.\d{1,2})?|\b(amt|amount)\s*[:=]?\s*\d""", RegexOption.IGNORE_CASE)
     private val movement = Regex(
-        """\b(debit|credit|debited|credited|dr|cr|txn|transaction|transfer|withdrawal|deposit|purchase|received|sent)\b""",
+        """\b(debit|credit|debited|credited|dr|cr|txn|transaction|transfer|transferred|withdrawal|deposit|purchase|received|sent|paid|payment)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val account = Regex("""\b(acct|a/c|account|bal|balance|avail|desc|narration|ref)\b""", RegexOption.IGNORE_CASE)
@@ -13,6 +13,27 @@ object BankSms {
         """\b(otp|one[- ]?time|token|verification|verify|password|passcode|pin|code is|cvv)\b""",
         RegexOption.IGNORE_CASE,
     )
+
+    // Bank and wallet app names, to recognise their notifications.
+    private val bankApps = listOf(
+        "opay", "palmpay", "moniepoint", "kuda", "gtbank", "gtworld", "guaranty", "access", "zenith", "firstbank",
+        "firstmobile", "uba", "fidelity", "fcmb", "sterling", "unionbank", "wema", "alat", "stanbic", "ecobank",
+        "polaris", "keystone", "providus", "jaiz", "globus", "titan", "premiumtrust", "optimus", "parallex",
+        "vbank", "vfd", "carbon", "fairmoney", "paga", "9psb", "momo", "smartcash", "chipper", "sparkle", "rubies",
+    )
+
+    private fun squash(value: String) = value.lowercase().filter { it.isLetterOrDigit() }
+
+    fun isBankApp(appName: String?, packageName: String): Boolean {
+        val name = squash(appName ?: "")
+        val pkg = squash(packageName)
+        return bankApps.any { name.contains(it) || pkg.contains(it) }
+    }
+
+    // A bank app's notification: the app is already known to be a bank, so
+    // an amount and a money-movement word are enough.
+    fun looksLikeAppAlert(body: String): Boolean =
+        body.length >= 15 && !secret.containsMatchIn(body) && money.containsMatchIn(body) && movement.containsMatchIn(body)
 
     fun looksLikeAlert(sender: String?, body: String): Boolean {
         if (body.length < 20 || secret.containsMatchIn(body)) return false

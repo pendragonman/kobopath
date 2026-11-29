@@ -21,6 +21,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.app.NotificationManagerCompat
 
 // One screen: connection status, the SMS permission, a one-off import of
 // recent bank SMS, and a way into the KoboPath web app. Everything else
@@ -130,6 +131,23 @@ class MainActivity : Activity() {
                 addView(button("Open App info", primary = false) {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                 })
+            }
+        })
+
+        val reading = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+        content.addView(card {
+            addView(step(3, "Read bank app notifications", reading,
+                if (reading) "Alerts from OPay, Moniepoint, Kuda and other bank apps are added too."
+                else "For banks that alert in their app instead of by SMS. Only bank and wallet apps are read."))
+            if (!reading) {
+                addView(button("Turn on", primary = connected && permitted) {
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    Toast.makeText(this@MainActivity, "Find KoboPath in the list and turn it on.", Toast.LENGTH_LONG).show()
+                })
+                addView(text(
+                    "If KoboPath is greyed out there: open App info, tap ⋮ → “Allow restricted settings”, then try again.",
+                    13f, MUTED,
+                ).also { it.setPadding(0, dp(10), 0, 0) })
             }
         })
 

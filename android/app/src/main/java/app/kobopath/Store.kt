@@ -4,7 +4,13 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Pending(val text: String, val sender: String?, val receivedAt: Long, val backfill: Boolean)
+data class Pending(
+    val text: String,
+    val sender: String?,
+    val receivedAt: Long,
+    val backfill: Boolean,
+    val source: String = "sms",
+)
 
 // Connection details and the queue of SMS waiting to be sent.
 class Store(context: Context) {
@@ -38,7 +44,8 @@ class Store(context: Context) {
                     .put("text", item.text)
                     .put("sender", item.sender ?: "")
                     .put("receivedAt", item.receivedAt)
-                    .put("backfill", item.backfill),
+                    .put("backfill", item.backfill)
+                    .put("source", item.source),
             )
         }
         prefs.edit().putString("queue", queue.toString()).apply()
@@ -49,7 +56,13 @@ class Store(context: Context) {
         val queue = readQueue()
         return (0 until minOf(max, queue.length())).map { i ->
             val o = queue.getJSONObject(i)
-            Pending(o.getString("text"), o.optString("sender").ifBlank { null }, o.getLong("receivedAt"), o.optBoolean("backfill"))
+            Pending(
+                o.getString("text"),
+                o.optString("sender").ifBlank { null },
+                o.getLong("receivedAt"),
+                o.optBoolean("backfill"),
+                o.optString("source").ifBlank { "sms" },
+            )
         }
     }
 

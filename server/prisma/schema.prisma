@@ -49,6 +49,7 @@ model User {
   categories   Category[]
   recurring    RecurringDecision[]
   inbound      InboundAddress?
+  bankLinks    BankLink[]
   alerts       BankAlert[]
 }
 
@@ -63,8 +64,23 @@ model Account {
   createdAt      DateTime    @default(now())
 
   transactions Transaction[]
+  bankLink     BankLink?
 
   @@unique([userId, name])
+}
+
+// Which bank or wallet an account receives alerts for ("OPay", "GTBank"),
+// so the account can be renamed freely and alerts still find it.
+model BankLink {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bank      String
+  accountId String   @unique
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, bank])
 }
 
 model Transaction {

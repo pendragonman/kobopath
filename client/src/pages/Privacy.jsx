@@ -63,8 +63,10 @@ const sections = [
           If you install the Android app and allow it to read SMS, it checks each message on your
           phone and sends us only those that look like bank alerts (an amount, a debit or credit, and
           an account or balance). Messages with one-time passwords or codes, and personal messages,
-          are never sent. For each bank SMS we keep the sender name (for example your bank) and what
-          was recorded, as with other alerts. You can disconnect the app at any time, in the app or by
+          are never sent. If you also turn on notification access, the app reads notifications from
+          bank and wallet apps only (such as OPay, Moniepoint or Kuda) and sends those that show a
+          payment; notifications from any other app are ignored. For each alert we keep the sender
+          (for example your bank) and what was recorded, as with other alerts. You can disconnect the app at any time, in the app or by
           making a new alerts address on the Bank alerts page.
         </p>
 

@@ -430,7 +430,7 @@ function Alerts() {
                       <div className="alerts-item-main">
                         <strong>{a.description || a.subject || "Bank alert"}</strong>
                         <span className="muted small">
-                          {a.source === "email" ? "Email" : a.source === "sms" ? "SMS" : "Pasted"} ·{" "}
+                          {a.source === "email" ? "Email" : a.source === "sms" ? "SMS" : a.source === "notification" ? "App notification" : "Pasted"} ·{" "}
                           {new Date(a.date || a.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
                           {a.reason ? ` · ${a.reason}` : ""}
                         </span>
