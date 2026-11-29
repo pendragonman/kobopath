@@ -4,6 +4,7 @@
 // transfer "TO … OPay" is still a Moniepoint transaction.
 
 import prisma from "./prisma.js";
+import { isMissingTable } from "./categories.js";
 
 // keys are compared with spaces and punctuation removed, lower case.
 export const BANKS = [
@@ -81,15 +82,50 @@ const accountMatches = (account, bank) => {
   return bank.keys.some((key) => name.includes(key)) || name.includes(squash(bank.name));
 };
 
-// The account for this bank: the user's own (by name), or a new one. A new
-// account's opening balance is worked back from the balance in the alert,
-// so its balance is right from the first transaction. Returns
+// Remember which bank an account is for. Optional: if the table isn't there
+// yet (before the database update), matching by name still works.
+async function link(userId, bank, accountId) {
+  try {
+    await prisma.bankLink.upsert({
+      where: { userId_bank: { userId, bank: bank.name } },
+      create: { userId, bank: bank.name, accountId },
+      update: { accountId },
+    });
+  } catch (err) {
+    // A missing table, or this account already linked to another bank: keep going.
+    if (!isMissingTable(err) && err?.code !== "P2002") console.error("Bank link not saved:", err.message);
+  }
+}
+
+async function linkedAccount(userId, bank) {
+  try {
+    const found = await prisma.bankLink.findUnique({
+      where: { userId_bank: { userId, bank: bank.name } },
+      select: { account: { select: { id: true, name: true, archived: true } } },
+    });
+    return found?.account || null;
+  } catch (err) {
+    if (isMissingTable(err)) return null;
+    throw err;
+  }
+}
+
+// The account for this bank: the one linked to it (whatever it's called
+// now), else the user's account with the bank in its name, else a new one.
+// A new account's opening balance is worked back from the balance in the
+// alert, so its balance is right from the first transaction. Returns
 // { id, name, created } or null when the bank isn't known.
 export async function accountForBank(userId, bank, tx) {
   if (!bank) return null;
+  const linked = await linkedAccount(userId, bank);
+  if (linked) return linked.archived ? null : { id: linked.id, name: linked.name, created: false };
+
   const accounts = await prisma.account.findMany({ where: { userId }, select: { id: true, name: true, archived: true } });
   const match = accounts.find((a) => !a.archived && accountMatches(a, bank));
-  if (match) return { id: match.id, name: match.name, created: false };
+  if (match) {
+    await link(userId, bank, match.id);
+    return { id: match.id, name: match.name, created: false };
+  }
   // An archived account for this bank: the user put it away, so don't make a new one.
   if (accounts.some((a) => a.archived && accountMatches(a, bank))) return null;
 
@@ -98,9 +134,14 @@ export async function accountForBank(userId, bank, tx) {
     const signed = tx.type === "INCOME" ? tx.amount : -tx.amount;
     openingBalance = Math.round((tx.balance - signed) * 100) / 100;
   }
+  // The bank's name is taken by an account that isn't for it: add a suffix.
+  const taken = new Set(accounts.map((a) => a.name.toLowerCase()));
+  let name = bank.name;
+  for (let n = 2; taken.has(name.toLowerCase()); n += 1) name = `${bank.name} ${n}`;
   const created = await prisma.account.create({
-    data: { userId, name: bank.name, type: bank.type, openingBalance },
+    data: { userId, name, type: bank.type, openingBalance },
     select: { id: true, name: true },
   });
+  await link(userId, bank, created.id);
   return { ...created, created: true };
 }

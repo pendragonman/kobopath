@@ -81,8 +81,10 @@ export async function processAlert(userId, { messageId, source, sender, subject,
   // Same day (±1), same direction and amount, already recorded → duplicate.
   // (Alerts and statements describe the same payment differently, so the
   // description isn't compared.)
-  // Other alerts don't count: two genuine ₦2,000 transfers on one day are two
-  // alerts with different message ids, and both should be recorded.
+  // Other alerts mostly don't count: two genuine ₦2,000 transfers on one day
+  // are two alerts with different message ids, and both should be recorded.
+  // The exception is the same payment reported twice through different
+  // channels (the bank's SMS and its app notification) within half an hour.
   const candidates = await prisma.transaction.findMany({
     where: {
       userId,
@@ -94,15 +96,18 @@ export async function processAlert(userId, { messageId, source, sender, subject,
     select: { id: true },
     take: 20,
   });
-  const fromAlerts = new Set(
-    (
-      await prisma.bankAlert.findMany({
-        where: { userId, transactionId: { in: candidates.map((c) => c.id) } },
-        select: { transactionId: true },
-      })
-    ).map((a) => a.transactionId)
-  );
-  const twin = candidates.find((c) => !fromAlerts.has(c.id));
+  const alertRows = await prisma.bankAlert.findMany({
+    where: { userId, transactionId: { in: candidates.map((c) => c.id) } },
+    select: { transactionId: true, source: true, createdAt: true },
+  });
+  const fromAlerts = new Map(alertRows.map((a) => [a.transactionId, a]));
+  const now = Date.now();
+  const sameChannelPair = (a) => a.source === source || ![a.source, source].every((s) => s === "sms" || s === "notification");
+  const twin = candidates.find((c) => {
+    const alert = fromAlerts.get(c.id);
+    if (!alert) return true;
+    return !sameChannelPair(alert) && Math.abs(now - new Date(alert.createdAt).getTime()) <= 30 * 60 * 1000;
+  });
 
   if (twin) {
     const alert = await prisma.bankAlert.create({

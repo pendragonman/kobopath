@@ -83,7 +83,7 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             "messages",
             JSONArray(
                 batch.map {
-                    JSONObject().put("text", it.text.take(2000)).put("receivedAt", it.receivedAt).apply {
+                    JSONObject().put("text", it.text.take(2000)).put("receivedAt", it.receivedAt).put("source", it.source).apply {
                         if (!it.sender.isNullOrBlank()) put("sender", it.sender.take(40))
                     }
                 },

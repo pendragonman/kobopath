@@ -332,6 +332,8 @@ const smsSchema = z.object({
         text: z.string().trim().min(10).max(2000),
         sender: z.string().trim().max(40).optional(),
         receivedAt: z.number().int().positive().optional(),
+        // "notification": read from a bank app's notification, not an SMS.
+        source: z.enum(["sms", "notification"]).optional(),
       })
     )
     .min(1)
@@ -371,7 +373,7 @@ inboundRouter.post(
     for (const message of parsed.data.messages) {
       const result = await processAlert(inbound.userId, {
         messageId: pasteId(message.text), // same id as sharing it, so the two never double up
-        source: "sms",
+        source: message.source || "sms",
         sender: message.sender || null,
         subject: message.sender || null,
         text: message.text,
