@@ -9,6 +9,21 @@ import { identifyBank, accountForBank } from "./banks.js";
 
 const DAY = 86400000;
 
+// "TRANSFER TO AGANYIN SPOT Moniepoint MFB *****09805/TRF|…" and "TRANSFER TO
+// AGANYIN SPOT Moniepoint MFB" name the same payee: compare the first words.
+const payeeWords = (text) =>
+  String(text || "")
+    .toLowerCase()
+    .replace(/[^a-z ]+/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length > 1 && !["to", "from", "trf", "transfer", "nip", "the", "for"].includes(w))
+    .slice(0, 3)
+    .join(" ");
+function samePayee(a, b) {
+  const x = payeeWords(a);
+  return x.length >= 4 && x === payeeWords(b);
+}
+
 export const pasteId = (text) => "paste:" + crypto.createHash("sha256").update(String(text).trim()).digest("hex").slice(0, 32);
 
 async function pickCategory(userId, tx, useAi) {
@@ -83,8 +98,10 @@ export async function processAlert(userId, { messageId, source, sender, subject,
   // description isn't compared.)
   // Other alerts mostly don't count: two genuine ₦2,000 transfers on one day
   // are two alerts with different message ids, and both should be recorded.
-  // The exception is the same payment reported twice through different
-  // channels (the bank's SMS and its app notification) within half an hour.
+  // The exception is the same payment reported through two different
+  // channels (email and app notification, SMS and email, a shared copy…):
+  // it counts as one when the other report arrived within a few hours or
+  // describes the same payee.
   const candidates = await prisma.transaction.findMany({
     where: {
       userId,
@@ -98,15 +115,16 @@ export async function processAlert(userId, { messageId, source, sender, subject,
   });
   const alertRows = await prisma.bankAlert.findMany({
     where: { userId, transactionId: { in: candidates.map((c) => c.id) } },
-    select: { transactionId: true, source: true, createdAt: true },
+    select: { transactionId: true, source: true, createdAt: true, description: true },
   });
   const fromAlerts = new Map(alertRows.map((a) => [a.transactionId, a]));
   const now = Date.now();
-  const sameChannelPair = (a) => a.source === source || ![a.source, source].every((s) => s === "sms" || s === "notification");
   const twin = candidates.find((c) => {
     const alert = fromAlerts.get(c.id);
     if (!alert) return true;
-    return !sameChannelPair(alert) && Math.abs(now - new Date(alert.createdAt).getTime()) <= 30 * 60 * 1000;
+    if (alert.source === source) return false;
+    const close = Math.abs(now - new Date(alert.createdAt).getTime()) <= 6 * 60 * 60 * 1000;
+    return close || samePayee(alert.description, tx.description);
   });
 
   if (twin) {

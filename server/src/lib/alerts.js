@@ -125,6 +125,9 @@ function findDescription(text) {
     const verb = /\breceived\b/i.test(sentence[0]) ? "From" : "To";
     return `${verb} ${sentence[1].trim()}`.slice(0, 200);
   }
+  // "₦1,800.00 transfer to AGANYIN SPOT was successful", "Payment to DSTV of ₦…"
+  const toWhom = /\b(?:transfer|payment|sent|paid)\s+(to|from)\s+(.+?)(?=\s+(?:was|is|has|of|on|via|successful)\b|[.\n]|$)/i.exec(text);
+  if (toWhom && /[a-z]/i.test(toWhom[2])) return `${toWhom[1][0].toUpperCase()}${toWhom[1].slice(1).toLowerCase()} ${toWhom[2].trim()}`.slice(0, 200);
   // "Your account has been debited with NGN2,700.00 for transfer to BOLT."
   const purpose = /\b(?:debited|credited)\b[^\n]{0,60}?\bfor\s+(.+?)(?=\s*(?:[.\n]|\bavail|\bbal(?:ance)?\b|\bon\s+\d|$))/i.exec(text);
   if (purpose) return purpose[1].trim().replace(/^the\s+/i, "").slice(0, 200);

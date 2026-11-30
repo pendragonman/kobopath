@@ -4,6 +4,7 @@ import api from "../api";
 import { useAuth } from "../context/AuthContext";
 import { formatMoney } from "../format";
 import Banner from "../components/Banner";
+import ConfirmDialog from "../components/ConfirmDialog";
 import { useToast } from "../components/Toast";
 import { canPromptInstall, isInstalled, isIOS, onInstallChange, promptInstall } from "../share";
 import Loader from "../components/Loader";
@@ -142,6 +143,7 @@ function Alerts() {
   const [preview, setPreview] = useState(null);
   const [pasteError, setPasteError] = useState("");
   const [busy, setBusy] = useState("");
+  const [removing, setRemoving] = useState(null); // the alert to remove
 
   const load = useCallback(async () => {
     try {
@@ -177,6 +179,21 @@ function Alerts() {
     }, 5000);
     return () => clearInterval(timer);
   }, [waitingForCode, load]);
+
+  // Removes an alert and the transaction it added (e.g. a payment recorded twice).
+  async function removeAlert() {
+    setBusy("remove");
+    try {
+      await api.delete(`/alerts/${removing.id}`);
+      setRemoving(null);
+      notify("Removed");
+      await load();
+    } catch (err) {
+      notify(err.response?.data?.error || "Couldn’t remove that", "error");
+    } finally {
+      setBusy("");
+    }
+  }
 
   async function copyAddress() {
     try {
@@ -443,6 +460,11 @@ function Alerts() {
                           </span>
                         )}
                         <span className={`alerts-status tone-${s.tone}`}>{s.label}</span>
+                        {a.status === "imported" && !data.demo && (
+                          <button type="button" className="link-inline alerts-remove" onClick={() => setRemoving(a)}>
+                            Remove
+                          </button>
+                        )}
                       </div>
                     </li>
                   );
@@ -457,6 +479,22 @@ function Alerts() {
             </p>
           </section>
         </>
+      )}
+
+      {removing && (
+        <ConfirmDialog
+          title="Remove this transaction?"
+          confirmLabel="Remove"
+          busy={busy === "remove"}
+          onConfirm={removeAlert}
+          onCancel={() => setRemoving(null)}
+        >
+          <p>
+            {removing.type === "INCOME" ? "+" : "−"}
+            {formatMoney(removing.amount ?? 0, currency)} · {removing.description || "Bank alert"} will be removed
+            from your transactions. Use this when the same payment was added twice.
+          </p>
+        </ConfirmDialog>
       )}
     </div>
   );

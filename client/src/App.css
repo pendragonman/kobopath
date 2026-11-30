@@ -3720,3 +3720,5 @@ html.theme-transition .segmented-option svg {
     var(--bg-soft);
 }
 .android-note { display: block; margin-top: 6px; }
+
+.alerts-remove { font-size: 12px; color: var(--danger); }
