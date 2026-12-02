@@ -3750,3 +3750,22 @@ html.theme-transition .segmented-option svg {
 .proposal-arrow { display: block; margin: 4px 0; color: var(--text); }
 .proposal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
 .proposal-error { margin: 8px 0 0; font-size: 13px; color: var(--danger); }
+
+.proposal-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--text);
+}
+.proposal-account select {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--text-h);
+  font-size: 15px;
+}

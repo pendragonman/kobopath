@@ -144,7 +144,9 @@ export async function buildProposal(userId, tool, input = {}) {
 // One proposal, one change: a Confirm sent twice is applied once (per server instance).
 const used = new Map();
 
-export async function applyProposal(userId, token) {
+// options.accountId: the account the person picked on the card (null for
+// none), replacing the one the assistant suggested. Checked like any other.
+export async function applyProposal(userId, token, options = {}) {
   let claims;
   try {
     claims = jwt.verify(String(token || ""), process.env.JWT_SECRET);
@@ -157,7 +159,8 @@ export async function applyProposal(userId, token) {
   if (used.has(claims.jti)) throw new ProposalError("That change was already made.");
   used.set(claims.jti, now);
 
-  const { action, after, id, accountId } = claims.p;
+  const { action, after, id } = claims.p;
+  const accountId = options.accountId !== undefined && action !== "delete" ? options.accountId || null : claims.p.accountId;
   if (accountId) {
     const owns = await prisma.account.findFirst({ where: { id: accountId, userId }, select: { id: true } });
     if (!owns) throw new ProposalError("That account no longer exists.");

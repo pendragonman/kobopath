@@ -21,6 +21,17 @@ function recentHistory(messages) {
   const recent = messages.slice(-SEND_LIMIT);
   return recent[0]?.role === "assistant" ? recent.slice(1) : recent;
 }
+
+// What the person did with each card, so the assistant doesn't ask again.
+const CARD_NOTE = { done: "confirmed and saved", cancelled: "cancelled", pending: "not confirmed yet", saving: "being saved" };
+function forServer(message) {
+  if (message.role !== "assistant" || !message.proposals?.length) return { role: message.role, content: message.content };
+  const notes = message.proposals.map((p) => `(Card: ${p.action} ${p.after?.description || p.before?.description || ""} — ${CARD_NOTE[p.state] || p.state}${p.after?.account ? `, account ${p.after.account}` : ""}.)`);
+  return { role: "assistant", content: `${message.content}\n\n${notes.join("\n")}` };
+}
+
+const YES = /^(yes|yeah|yep|yh|ok(ay)?|sure|confirm(ed)?|go ahead|record it|save it|do it|add it|correct|that'?s right)\b/i;
+const NO = /^(no|nope|cancel|don'?t|stop|leave it)\b/i;
 const SUGGESTIONS = [
   "I spent ₦4,500 on suya with cash",
   "How much have I spent this month?",
@@ -80,19 +91,10 @@ function TxLines({ t, currency, struck }) {
 }
 
 // A change the assistant suggested. Nothing is saved until Confirm.
-function ProposalCard({ proposal, currency, onUpdate }) {
+function ProposalCard({ proposal, currency, accounts, onUpdate, onConfirm }) {
   const { action, before, after, state = "pending", error } = proposal;
-
-  async function confirm() {
-    onUpdate({ state: "saving", error: "" });
-    try {
-      await api.post("/ai/confirm", { token: proposal.token });
-      onUpdate({ state: "done", error: "" });
-      window.dispatchEvent(new Event(CHANGED_EVENT));
-    } catch (err) {
-      onUpdate({ state: "pending", error: err.response?.data?.error || "Couldn’t save that. Try again." });
-    }
-  }
+  const choosing = action !== "delete" && (state === "pending" || state === "saving") && accounts;
+  const confirm = onConfirm;
 
   return (
     <div className={`proposal-card is-${state}`}>
@@ -105,6 +107,23 @@ function ProposalCard({ proposal, currency, onUpdate }) {
         </>
       ) : (
         <TxLines t={action === "delete" ? before : after} currency={currency} struck={action === "delete" && state === "done"} />
+      )}
+      {choosing && (
+        <label className="proposal-account">
+          <span>{proposal.accountId ? "Account" : "Which account?"}</span>
+          <select
+            value={proposal.accountId ?? ""}
+            onChange={(e) => onUpdate({ accountId: e.target.value || null })}
+            disabled={state === "saving"}
+          >
+            <option value="">No account</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
       {error && <p className="proposal-error">{error}</p>}
       {(state === "pending" || state === "saving") && (
@@ -158,6 +177,7 @@ function Assistant() {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [accounts, setAccounts] = useState(null);
   const listRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -185,6 +205,35 @@ function Assistant() {
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
+  // Accounts for the cards' account picker, loaded when a card first needs it.
+  const needsAccounts = messages.some((m) => m.proposals?.some((p) => p.state === "pending" && p.action !== "delete"));
+  useEffect(() => {
+    if (!needsAccounts || accounts) return;
+    api
+      .get("/accounts")
+      .then((res) => setAccounts(res.data.items.filter((a) => !a.archived)))
+      .catch(() => setAccounts([]));
+  }, [needsAccounts, accounts]);
+
+  // Pre-select the account the assistant suggested, once accounts are known.
+  useEffect(() => {
+    if (!accounts) return;
+    setMessages((current) =>
+      current.map((m) =>
+        !m.proposals
+          ? m
+          : {
+              ...m,
+              proposals: m.proposals.map((p) =>
+                p.accountId !== undefined || p.action === "delete"
+                  ? p
+                  : { ...p, accountId: accounts.find((a) => a.name === p.after?.account)?.id || null }
+              ),
+            }
+      )
+    );
+  }, [accounts, messages.length]);
+
   // Hidden entirely until an API key is configured on the server.
   if (!status?.configured) return null;
 
@@ -193,12 +242,26 @@ function Assistant() {
     if (!text || busy) return;
     setError("");
     setDraft("");
+    // "Yes" / "No" to waiting cards: act on them directly, no AI call.
+    const lastIndex = messages.length - 1;
+    const waiting = messages[lastIndex]?.role === "assistant" ? (messages[lastIndex].proposals || []).filter((p) => p.state === "pending") : [];
+    if (waiting.length && (YES.test(text) || NO.test(text))) {
+      const yes = YES.test(text);
+      setMessages((current) => [...current, { role: "user", content: text }, { role: "assistant", content: yes ? "Saving it now." : "Okay, I’ve cancelled it." }]);
+      messages[lastIndex].proposals.forEach((p, j) => {
+        if (p.state !== "pending") return;
+        if (yes) confirmProposal(lastIndex, j);
+        else updateProposal(lastIndex, j, { state: "cancelled" });
+      });
+      return;
+    }
+
     const next = [...messages, { role: "user", content: text }];
     setMessages(next);
     setBusy(true);
     try {
       const res = await api.post("/ai/chat", {
-        messages: recentHistory(next).map(({ role, content }) => ({ role, content })),
+        messages: recentHistory(next).map(forServer),
       });
       const sources = Array.isArray(res.data.sources) ? res.data.sources : [];
       const proposals = Array.isArray(res.data.proposals) ? res.data.proposals.map((p) => ({ ...p, state: "pending" })) : [];
@@ -221,6 +284,26 @@ function Assistant() {
       setDraft(text);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function confirmProposal(messageIndex, proposalIndex) {
+    const p = messages[messageIndex]?.proposals?.[proposalIndex];
+    if (!p || p.state !== "pending") return;
+    updateProposal(messageIndex, proposalIndex, { state: "saving", error: "" });
+    try {
+      const body = { token: p.token };
+      if (p.action !== "delete" && p.accountId !== undefined) body.accountId = p.accountId;
+      await api.post("/ai/confirm", body);
+      const accountName = accounts?.find((a) => a.id === p.accountId)?.name ?? (p.accountId === null ? null : p.after?.account);
+      updateProposal(messageIndex, proposalIndex, {
+        state: "done",
+        error: "",
+        ...(p.after ? { after: { ...p.after, account: accountName ?? null } } : {}),
+      });
+      window.dispatchEvent(new Event(CHANGED_EVENT));
+    } catch (err) {
+      updateProposal(messageIndex, proposalIndex, { state: "pending", error: err.response?.data?.error || "Couldn’t save that. Try again." });
     }
   }
 
@@ -309,7 +392,9 @@ function Assistant() {
                         key={j}
                         proposal={p}
                         currency={currency}
+                        accounts={accounts}
                         onUpdate={(change) => updateProposal(i, j, change)}
+                        onConfirm={() => confirmProposal(i, j)}
                       />
                     ))}
                   </div>

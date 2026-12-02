@@ -197,7 +197,9 @@ router.post(
     const token = typeof req.body?.token === "string" ? req.body.token : "";
     if (!token) return res.status(400).json({ error: "Nothing to confirm" });
     try {
-      res.json(await applyProposal(req.userId, token));
+      const picked = req.body?.accountId;
+      const options = picked === undefined ? {} : { accountId: typeof picked === "string" && picked ? picked : null };
+      res.json(await applyProposal(req.userId, token, options));
     } catch (err) {
       if (err instanceof ProposalError) return res.status(409).json({ error: err.message });
       throw err;
