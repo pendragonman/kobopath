@@ -171,7 +171,7 @@ const sections = [
             example account names and balances, category totals, or matching transactions). To
             answer questions about public prices, the assistant can search the web through
             Anthropic; those searches contain only general words such as a product name, never
-            your name or financial details. AI features aren’t used in the demo.
+            your name or financial details. The assistant can also suggest adding, changing or deleting a transaction, but nothing changes unless you tap Confirm. AI features aren’t used in the demo.
           </li>
         </ul>
         <p>

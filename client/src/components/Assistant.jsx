@@ -3,6 +3,10 @@ import { useNavigate } from "react-router-dom";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
 import { IconSparkle } from "./icons";
+import { formatMoney } from "../format";
+
+// Pages that show transactions listen for this and reload.
+const CHANGED_EVENT = "kobopath:transactions-changed";
 
 // Floating "Ask KoboPath" button + chat panel, on every signed-in page.
 // The conversation lives in this tab only (sessionStorage) and the last few
@@ -18,6 +22,7 @@ function recentHistory(messages) {
   return recent[0]?.role === "assistant" ? recent.slice(1) : recent;
 }
 const SUGGESTIONS = [
+  "I spent ₦4,500 on suya with cash",
   "How much have I spent this month?",
   "What are my biggest expenses?",
   "Am I on track with my budgets?",
@@ -54,6 +59,68 @@ function Sources({ items }) {
   );
 }
 
+const DONE = { add: "Added", edit: "Changed", delete: "Deleted" };
+const ASK = { add: "Add this?", edit: "Change this?", delete: "Delete this?" };
+const prettyDay = (iso) =>
+  iso ? new Date(`${iso}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+
+function TxLines({ t, currency, struck }) {
+  return (
+    <div className={`proposal-tx${struck ? " is-old" : ""}`}>
+      <strong className={t.type === "INCOME" ? "amount-positive" : "amount-negative"}>
+        {t.type === "INCOME" ? "+" : "−"}
+        {formatMoney(t.amount, currency)}
+      </strong>
+      <span>{t.description || t.category}</span>
+      <span className="muted small">
+        {[t.category, t.account, prettyDay(t.date)].filter(Boolean).join(" · ")}
+      </span>
+    </div>
+  );
+}
+
+// A change the assistant suggested. Nothing is saved until Confirm.
+function ProposalCard({ proposal, currency, onUpdate }) {
+  const { action, before, after, state = "pending", error } = proposal;
+
+  async function confirm() {
+    onUpdate({ state: "saving", error: "" });
+    try {
+      await api.post("/ai/confirm", { token: proposal.token });
+      onUpdate({ state: "done", error: "" });
+      window.dispatchEvent(new Event(CHANGED_EVENT));
+    } catch (err) {
+      onUpdate({ state: "pending", error: err.response?.data?.error || "Couldn’t save that. Try again." });
+    }
+  }
+
+  return (
+    <div className={`proposal-card is-${state}`}>
+      <p className="proposal-title">{state === "done" ? `✓ ${DONE[action]}` : state === "cancelled" ? "Cancelled" : ASK[action]}</p>
+      {action === "edit" ? (
+        <>
+          <TxLines t={before} currency={currency} struck />
+          <span className="proposal-arrow" aria-hidden="true">↓</span>
+          <TxLines t={after} currency={currency} />
+        </>
+      ) : (
+        <TxLines t={action === "delete" ? before : after} currency={currency} struck={action === "delete" && state === "done"} />
+      )}
+      {error && <p className="proposal-error">{error}</p>}
+      {(state === "pending" || state === "saving") && (
+        <div className="proposal-actions">
+          <button type="button" className="btn btn-secondary btn-small" onClick={() => onUpdate({ state: "cancelled" })} disabled={state === "saving"}>
+            Cancel
+          </button>
+          <button type="button" className={`btn btn-small ${action === "delete" ? "btn-danger" : "btn-primary"}`} onClick={confirm} disabled={state === "saving"}>
+            {state === "saving" ? "Saving…" : action === "delete" ? "Delete" : "Confirm"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Plain text with "- " bullet lines; nothing is rendered as HTML.
 function Reply({ text }) {
   const blocks = [];
@@ -83,6 +150,7 @@ function Reply({ text }) {
 
 function Assistant() {
   const { user, logout } = useAuth();
+  const currency = user?.currency || "NGN";
   const navigate = useNavigate();
   const [status, setStatus] = useState(null);
   const [open, setOpen] = useState(false);
@@ -133,7 +201,11 @@ function Assistant() {
         messages: recentHistory(next).map(({ role, content }) => ({ role, content })),
       });
       const sources = Array.isArray(res.data.sources) ? res.data.sources : [];
-      setMessages((current) => [...current, { role: "assistant", content: res.data.reply, ...(sources.length ? { sources } : {}) }]);
+      const proposals = Array.isArray(res.data.proposals) ? res.data.proposals.map((p) => ({ ...p, state: "pending" })) : [];
+      setMessages((current) => [
+        ...current,
+        { role: "assistant", content: res.data.reply, ...(sources.length ? { sources } : {}), ...(proposals.length ? { proposals } : {}) },
+      ]);
     } catch (err) {
       const status = err.response?.status;
       setError(
@@ -150,6 +222,14 @@ function Assistant() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function updateProposal(messageIndex, proposalIndex, change) {
+    setMessages((current) =>
+      current.map((m, i) =>
+        i !== messageIndex ? m : { ...m, proposals: m.proposals.map((p, j) => (j === proposalIndex ? { ...p, ...change } : p)) }
+      )
+    );
   }
 
   function startOver() {
@@ -210,7 +290,7 @@ function Assistant() {
               <div className="assistant-messages" ref={listRef} aria-live="polite">
                 {messages.length === 0 && (
                   <div className="assistant-empty">
-                    <p>Ask about your spending, budgets, bills or savings. Answers come from your own KoboPath data, and it can check prices online, like “Can I afford a ₦45,000 phone?”</p>
+                    <p>Ask about your spending, budgets, bills or savings, or tell it what you spent and it’ll add it for you to confirm. It can also check prices online, like “Can I afford a ₦45,000 phone?”</p>
                     <div className="assistant-chips">
                       {SUGGESTIONS.map((s) => (
                         <button key={s} type="button" className="assistant-chip" onClick={() => ask(s)}>
@@ -224,6 +304,14 @@ function Assistant() {
                   <div key={i} className={`assistant-msg ${m.role}`}>
                     {m.role === "assistant" ? <Reply text={m.content} /> : <p>{m.content}</p>}
                     {m.sources?.length > 0 && <Sources items={m.sources} />}
+                    {m.proposals?.map((p, j) => (
+                      <ProposalCard
+                        key={j}
+                        proposal={p}
+                        currency={currency}
+                        onUpdate={(change) => updateProposal(i, j, change)}
+                      />
+                    ))}
                   </div>
                 ))}
                 {busy && (
