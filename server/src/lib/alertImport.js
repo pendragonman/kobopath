@@ -24,6 +24,23 @@ function samePayee(a, b) {
   return x.length >= 4 && x === payeeWords(b);
 }
 
+const PROMO = /\b(coupons?|bonus(es)?|cash ?back|rewards?|vouchers?|promo(tion)?s?|offers?|discounts?|giveaways?|points|win|won|congratulations|referral|spin)\b/i;
+const MONEY_MOVED = /\b(debit(ed)?|credit(ed)?|dr|cr|received|sent|transfer(red)?|paid|payment|withdraw(al|n)?|deposit(ed)?|purchase|reversal|reversed)\b/i;
+const HAS_ACCOUNT = /\b(acct|a\/c|account no|bal|balance|avail)\b/i;
+
+// Returns a reason when the message isn't a real debit or credit.
+export function notAPayment({ source, text }) {
+  const body = String(text || "");
+  if (source === "notification") {
+    if (PROMO.test(body)) return "Looks like a promotion, not a payment.";
+    if (!MONEY_MOVED.test(body)) return "Not a debit or credit.";
+    return null;
+  }
+  // Bank SMS and emails: a promotion without account or balance details.
+  if (PROMO.test(body) && !HAS_ACCOUNT.test(body)) return "Looks like a promotion, not a payment.";
+  return null;
+}
+
 export const pasteId = (text) => "paste:" + crypto.createHash("sha256").update(String(text).trim()).digest("hex").slice(0, 32);
 
 async function pickCategory(userId, tx, useAi) {
@@ -60,6 +77,17 @@ export async function processAlert(userId, { messageId, source, sender, subject,
 
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
   const useAi = aiEnabled() && user && !isDemoEmail(user.email);
+
+  // Promotions (coupons, bonuses, cashback…) and app notifications that
+  // aren't a debit or credit are recorded as "not a transaction".
+  const notMoney = notAPayment({ source, text: `${subject || ""}\n${text || ""}\n${html ? html.replace(/<[^>]+>/g, " ") : ""}` });
+  if (notMoney) {
+    if (dryRun) return { preview: null, reason: notMoney };
+    const alert = await prisma.bankAlert.create({
+      data: { userId, messageId, source, subject: subject?.slice(0, 200) || null, status: "ignored", reason: notMoney },
+    });
+    return { alert };
+  }
 
   let parsed = parseAlert({ text, html, subject });
   let tx = parsed.ok ? parsed.transaction : null;

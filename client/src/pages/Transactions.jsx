@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
 import { formatMoney } from "../format";
@@ -32,14 +32,23 @@ function Transactions() {
   const [page, setPage] = useState(1);
   const pageSize = 15;
 
+  // ?account=unassigned (from the Accounts page) opens with that filter.
+  const [searchParams] = useSearchParams();
   const [filters, setFilters] = useState({
     type: "",
     category: "",
     search: "",
     from: "",
     to: "",
-    accountId: "",
+    accountId: searchParams.get("account") || "",
   });
+
+  // Select several: move them to an account, or delete them.
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState(() => new Set());
+  const [moveTo, setMoveTo] = useState("");
+  const [bulkBusy, setBulkBusy] = useState("");
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [accounts, setAccounts] = useState([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -125,6 +134,55 @@ function Transactions() {
       cancelled = true;
     };
   }, []);
+
+  function toggleSelect(id) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function stopSelecting() {
+    setSelecting(false);
+    setSelected(new Set());
+  }
+
+  const allOnPageSelected = items.length > 0 && items.every((t) => selected.has(t.id));
+  function toggleAllOnPage() {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (allOnPageSelected) items.forEach((t) => next.delete(t.id));
+      else items.forEach((t) => next.add(t.id));
+      return next;
+    });
+  }
+
+  async function bulk(action) {
+    setBulkBusy(action);
+    try {
+      const res = await api.post("/transactions/bulk", {
+        ids: [...selected],
+        action,
+        ...(action === "move" ? { accountId: moveTo === "none" ? null : moveTo } : {}),
+      });
+      const n = res.data.count;
+      const account = accounts.find((a) => a.id === moveTo)?.name;
+      notify(
+        action === "delete"
+          ? `Deleted ${n} transaction${n === 1 ? "" : "s"}`
+          : `Moved ${n} transaction${n === 1 ? "" : "s"}${account ? ` to ${account}` : " out of their accounts"}${res.data.skippedTransfers ? ` (${res.data.skippedTransfers} transfer${res.data.skippedTransfers === 1 ? "" : "s"} left as they were)` : ""}`
+      );
+      setConfirmBulkDelete(false);
+      stopSelecting();
+      setReloadKey((key) => key + 1);
+    } catch (err) {
+      notify(err.response?.data?.error || "Couldn’t do that. Try again.", "error");
+    } finally {
+      setBulkBusy("");
+    }
+  }
 
   function clearFilters() {
     setSearch("");
@@ -236,11 +294,46 @@ function Transactions() {
           <button className="btn btn-secondary" onClick={handleExport}>
             Export CSV
           </button>
+          <button className={`btn ${selecting ? "btn-primary" : "btn-secondary"}`} onClick={selecting ? stopSelecting : () => setSelecting(true)}>
+            {selecting ? "Done" : "Select"}
+          </button>
           <button className="btn btn-primary" onClick={openCreate}>
             + Add transaction
           </button>
         </div>
       </div>
+
+      {selecting && (
+        <div className="bulk-bar" role="region" aria-label="Selected transactions">
+          <div className="bulk-count">
+            <strong>{selected.size}</strong> selected
+            <button type="button" className="link-inline" onClick={toggleAllOnPage} disabled={items.length === 0}>
+              {allOnPageSelected ? "Unselect this page" : "Select this page"}
+            </button>
+          </div>
+          <div className="bulk-actions">
+            {accounts.length > 0 && (
+              <>
+                <select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} aria-label="Move to account">
+                  <option value="">Move to…</option>
+                  {accounts.filter((a) => !a.archived).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                  <option value="none">No account</option>
+                </select>
+                <button type="button" className="btn btn-secondary btn-small" onClick={() => bulk("move")} disabled={!selected.size || !moveTo || Boolean(bulkBusy)}>
+                  {bulkBusy === "move" ? "Moving…" : "Move"}
+                </button>
+              </>
+            )}
+            <button type="button" className="btn btn-danger btn-small" onClick={() => setConfirmBulkDelete(true)} disabled={!selected.size || Boolean(bulkBusy)}>
+              Delete
+            </button>
+          </div>
+        </div>
+      )}
 
       <Banner>{listError}</Banner>
 
@@ -322,6 +415,11 @@ function Transactions() {
         <table className="table">
           <thead>
             <tr>
+              {selecting && (
+                <th scope="col">
+                  <input type="checkbox" aria-label="Select this page" checked={allOnPageSelected} onChange={toggleAllOnPage} />
+                </th>
+              )}
               <th scope="col">Date</th>
               <th scope="col">Category</th>
               <th scope="col">Description</th>
@@ -334,7 +432,12 @@ function Transactions() {
           </thead>
           <tbody>
             {items.map((t) => (
-              <tr key={t.id}>
+              <tr key={t.id} className={selected.has(t.id) ? "is-selected" : ""}>
+                {selecting && (
+                  <td>
+                    <input type="checkbox" aria-label={`Select ${t.description || t.category}`} checked={selected.has(t.id)} onChange={() => toggleSelect(t.id)} />
+                  </td>
+                )}
                 <td>{t.date.slice(0, 10)}</td>
                 <td>
                   {t.transferGroupId ? (
@@ -358,7 +461,7 @@ function Transactions() {
             ))}
             {items.length === 0 && (
               <tr>
-                <td colSpan={accounts.length > 0 ? 6 : 5}>
+                <td colSpan={(accounts.length > 0 ? 6 : 5) + (selecting ? 1 : 0)}>
                   <div className="empty-state">
                     {loading ? (
                       "Loading…"
@@ -390,8 +493,22 @@ function Transactions() {
       {items.length > 0 && (
         <div className="tx-cards">
           {items.map((t) => (
-            <div className="tx-card" key={t.id}>
+            <div
+              className={`tx-card${selecting ? " is-selectable" : ""}${selected.has(t.id) ? " is-selected" : ""}`}
+              key={t.id}
+              onClick={selecting ? () => toggleSelect(t.id) : undefined}
+            >
               <div className="tx-card-top">
+                {selecting && (
+                  <input
+                    type="checkbox"
+                    className="tx-card-check"
+                    aria-label={`Select ${t.description || t.category}`}
+                    checked={selected.has(t.id)}
+                    onChange={() => toggleSelect(t.id)}
+                    onClick={(e) => e.stopPropagation()}
+                  />
+                )}
                 <div>
                   <div className="tx-card-desc">{t.description || t.category}</div>
                   <div className="tx-card-meta">
@@ -408,6 +525,7 @@ function Transactions() {
                   {money(t)}
                 </span>
               </div>
+              {!selecting && (
               <div className="tx-card-actions">
                 {!t.transferGroupId && (
                   <button className="btn btn-secondary" onClick={() => openEdit(t)}>
@@ -418,6 +536,7 @@ function Transactions() {
                   Delete
                 </button>
               </div>
+              )}
             </div>
           ))}
         </div>
@@ -550,6 +669,17 @@ function Transactions() {
             </div>
           </form>
         </Modal>
+      )}
+
+      {confirmBulkDelete && (
+        <ConfirmDialog
+          title={`Delete ${selected.size} transaction${selected.size === 1 ? "" : "s"}?`}
+          message="They’ll be permanently removed, and account balances will update. If any is part of a transfer, both sides are removed. This can’t be undone."
+          confirmLabel="Delete"
+          busy={bulkBusy === "delete"}
+          onConfirm={() => bulk("delete")}
+          onCancel={() => setConfirmBulkDelete(false)}
+        />
       )}
 
       {pendingDelete && (
