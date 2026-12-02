@@ -130,6 +130,20 @@ router.post(
   })
 );
 
+// Put every transaction that has no account into this existing account.
+router.post(
+  "/:id/claim-unassigned",
+  asyncHandler(async (req, res) => {
+    const account = await prisma.account.findFirst({ where: { id: req.params.id, userId: req.userId }, select: { id: true } });
+    if (!account) return res.status(404).json({ error: "Account not found" });
+    const result = await prisma.transaction.updateMany({
+      where: { userId: req.userId, accountId: null, transferGroupId: null },
+      data: { accountId: account.id },
+    });
+    res.json({ claimed: result.count });
+  })
+);
+
 router.put(
   "/:id",
   asyncHandler(async (req, res) => {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
 import { formatMoney } from "../format";
@@ -59,6 +60,8 @@ function Accounts() {
   const [transferError, setTransferError] = useState("");
   const [transferring, setTransferring] = useState(false);
 
+  const [claimTo, setClaimTo] = useState("");
+  const [claiming, setClaiming] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -88,6 +91,23 @@ function Accounts() {
 
   const accounts = data.items;
   const activeAccounts = accounts.filter((a) => !a.archived);
+
+  // Put every unlinked transaction into an existing account.
+  async function claimInto() {
+    if (!claimTo) return;
+    setClaiming(true);
+    try {
+      const res = await api.post(`/accounts/${claimTo}/claim-unassigned`);
+      const name = data.items.find((a) => a.id === claimTo)?.name;
+      notify(`Moved ${res.data.claimed} transaction${res.data.claimed === 1 ? "" : "s"} to ${name}`);
+      setClaimTo("");
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      notify(err.response?.data?.error || "Couldn’t move them. Try again.", "error");
+    } finally {
+      setClaiming(false);
+    }
+  }
 
   function openCreate() {
     setEditingId(null);
@@ -230,13 +250,30 @@ function Accounts() {
       )}
 
       {data.unassignedCount > 0 && (
-        <p className="account-hint">
-          {data.unassignedCount} transaction{data.unassignedCount === 1 ? "" : "s"} not linked to
-          an account yet.{" "}
-          <button type="button" className="link-inline" onClick={openCreate}>
-            Link them to a new account
-          </button>
-        </p>
+        <div className="account-hint unlinked-hint">
+          <p>
+            {data.unassignedCount} transaction{data.unassignedCount === 1 ? "" : "s"} not linked to an
+            account yet.{" "}
+            <Link to="/transactions?account=unassigned">Review them</Link> to move or delete some, or
+            put them all in one account:
+          </p>
+          <div className="unlinked-row">
+            <select value={claimTo} onChange={(e) => setClaimTo(e.target.value)} aria-label="Account to put them in">
+              <option value="">Choose an account…</option>
+              {activeAccounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="btn btn-primary btn-small" onClick={claimInto} disabled={!claimTo || claiming}>
+              {claiming ? "Moving…" : "Move them"}
+            </button>
+            <button type="button" className="link-inline" onClick={openCreate}>
+              or a new account
+            </button>
+          </div>
+        </div>
       )}
 
       {loading && accounts.length === 0 ? (

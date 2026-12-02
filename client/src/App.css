@@ -3769,3 +3769,48 @@ html.theme-transition .segmented-option svg {
   color: var(--text-h);
   font-size: 15px;
 }
+
+/* Transactions: select several */
+.bulk-bar {
+  position: sticky;
+  top: 72px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--accent-border);
+  background: var(--bg-soft);
+  box-shadow: var(--shadow);
+}
+.bulk-count { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--text-h); }
+.bulk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bulk-actions select {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-h);
+  font-size: 15px;
+}
+tr.is-selected td { background: var(--accent-bg); }
+.tx-card.is-selectable { cursor: pointer; }
+.tx-card.is-selected { border-color: var(--accent); background: var(--accent-bg); }
+.tx-card-check { width: 20px; height: 20px; margin: 2px 10px 0 0; flex-shrink: 0; accent-color: var(--accent); }
+
+.unlinked-hint p { margin: 0 0 10px; }
+.unlinked-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.unlinked-row select {
+  flex: 1;
+  min-width: 160px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-h);
+  font-size: 15px;
+}

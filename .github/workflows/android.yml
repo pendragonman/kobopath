@@ -2,10 +2,11 @@
 # "android-latest" GitHub release, which KoboPath's Bank alerts page links to:
 # https://github.com/pendragonman/kobopath/releases/download/android-latest/kobopath.apk
 #
-# Signing: add repository secrets ANDROID_KEYSTORE_BASE64 and
-# ANDROID_KEYSTORE_PASSWORD to sign every build with the same key (so updates
-# install over the previous version). Without them the build is signed with a
-# throwaway debug key, and each new version has to be installed fresh.
+# Signing: the release key is in the repository encrypted
+# (android/kobopath-release.jks.enc). With the repository secret
+# ANDROID_KEYSTORE_PASSWORD set, every build is signed with it, so a new
+# version installs over the old one. Without the secret the build is signed
+# with a throwaway debug key, and each version has to be installed fresh.
 name: Android app
 
 on:
@@ -32,15 +33,16 @@ jobs:
         with:
           gradle-version: "8.14.3"
 
-      - name: Use the signing key, if one is set up
+      - name: Unlock the signing key, if its password is set up
         env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/kobopath.jks"
+          if [ -n "$PW" ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in android/kobopath-release.jks.enc -out "$RUNNER_TEMP/kobopath.jks" -pass env:PW
             echo "KEYSTORE_PATH=$RUNNER_TEMP/kobopath.jks" >> "$GITHUB_ENV"
+            echo "Signing with the KoboPath release key."
           else
-            echo "No signing key set up: building with a debug key."
+            echo "::warning::ANDROID_KEYSTORE_PASSWORD isn't set: building with a debug key, so this version must be installed fresh."
           fi
 
       - name: Build
@@ -50,12 +52,17 @@ jobs:
         run: gradle -p android assembleRelease --no-daemon
 
       - name: Keep the app with this run
-        run: cp android/app/build/outputs/apk/release/app-release.apk kobopath.apk
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk kobopath.apk
+          # The app checks this to offer an update.
+          echo "{\"versionCode\": ${{ github.run_number }}, \"signed\": ${{ env.KEYSTORE_PATH != '' }}}" > version.json
 
       - uses: actions/upload-artifact@v4
         with:
           name: kobopath-android
-          path: kobopath.apk
+          path: |
+            kobopath.apk
+            version.json
 
       - name: Publish as the latest Android release
         if: github.ref == 'refs/heads/main'
@@ -63,7 +70,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete android-latest --yes --cleanup-tag || true
-          gh release create android-latest kobopath.apk \
+          gh release create android-latest kobopath.apk version.json \
             --target "${{ github.sha }}" \
             --title "KoboPath for Android" \
             --notes "Adds your bank SMS to KoboPath automatically. Install it on Android, then open KoboPath → Bank alerts → Connect the app." \

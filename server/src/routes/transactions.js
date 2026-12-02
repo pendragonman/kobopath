@@ -146,6 +146,50 @@ router.post(
   })
 );
 
+// Several at once: delete them, or move them to an account (or to none).
+const bulkSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1).max(500),
+  action: z.enum(["delete", "move"]),
+  accountId: z.string().min(1).nullish(),
+});
+
+router.post(
+  "/bulk",
+  asyncHandler(async (req, res) => {
+    const parsed = bulkSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: "Choose some transactions first" });
+    const { ids, action, accountId } = parsed.data;
+    const own = await prisma.transaction.findMany({
+      where: { userId: req.userId, id: { in: ids } },
+      select: { id: true, transferGroupId: true },
+    });
+
+    if (action === "delete") {
+      // Deleting one leg of a transfer removes both, so balances stay right.
+      const groups = [...new Set(own.map((t) => t.transferGroupId).filter(Boolean))];
+      const result = await prisma.transaction.deleteMany({
+        where: {
+          userId: req.userId,
+          OR: [{ id: { in: own.map((t) => t.id) } }, ...(groups.length ? [{ transferGroupId: { in: groups } }] : [])],
+        },
+      });
+      return res.json({ count: result.count });
+    }
+
+    if (accountId) {
+      const account = await prisma.account.findFirst({ where: { id: accountId, userId: req.userId }, select: { id: true } });
+      if (!account) return res.status(404).json({ error: "Account not found" });
+    }
+    // Transfers keep their accounts; move the others.
+    const movable = own.filter((t) => !t.transferGroupId).map((t) => t.id);
+    const result = await prisma.transaction.updateMany({
+      where: { userId: req.userId, id: { in: movable } },
+      data: { accountId: accountId || null },
+    });
+    res.json({ count: result.count, skippedTransfers: own.length - movable.length });
+  })
+);
+
 router.put(
   "/:id",
   asyncHandler(async (req, res) => {
