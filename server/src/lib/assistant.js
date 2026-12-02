@@ -25,8 +25,15 @@ const DEEP_MODEL = () => process.env.AI_CHAT_MODEL || process.env.AI_CHAT_MODEL_
 const DEEP_QUESTION =
   /\b(afford|plan|planning|should i|advice|advise|why|what if|how (can|do|should) i|strategy|save (up )?for|pay (off|down)|debt|loan|invest|forecast|predict|project|compare|comparison|reduce|cut (down|back)|improve|recommend|on track to)\b/i;
 
+// Telling it what happened ("I gave Kemi a loan of 5000", "remove the
+// duplicate DSTV") is recording, not advice: always the small model.
+const RECORDING =
+  /\b(i|we|mama|papa|mum|mom|dad|my \w+|\w+)\s+(spent|paid|bought|gave|sent|received|got|collected|lent|borrowed|transferred|withdrew|deposited|owe[ds]?)\b|\b(add|record|log|remove|delete|change|edit|fix|undo|correct)\b/i;
+
 export function pickModel(question) {
   const text = String(question || "");
+  const asking = /\?\s*$/.test(text.trim()) || /\b(should i|can i afford|why|what if|advice|advise)\b/i.test(text);
+  if (RECORDING.test(text) && !asking) return FAST_MODEL();
   return DEEP_QUESTION.test(text) || text.length > 180 ? DEEP_MODEL() : FAST_MODEL();
 }
 
