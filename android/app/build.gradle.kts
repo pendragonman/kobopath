@@ -20,12 +20,14 @@ android {
         versionName = "1.0.$versionCode"
         buildConfigField("String", "WEB_URL", "\"https://kobopath.vercel.app\"")
         buildConfigField("String", "API_HOST", "\"finance-tracker-api-kappa.vercel.app\"")
+        buildConfigField("String", "RELEASE_URL", "\"https://github.com/pendragonman/kobopath/releases/download/android-latest\"")
     }
 
     signingConfigs {
         create("release") {
             if (keystorePath != null) {
                 storeFile = file(keystorePath)
+                storeType = "pkcs12"
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS") ?: "kobopath"
                 keyPassword = System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD")

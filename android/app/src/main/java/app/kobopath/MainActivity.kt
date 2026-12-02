@@ -21,6 +21,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import androidx.core.app.NotificationManagerCompat
 
 // One screen: connection status, the SMS permission, a one-off import of
@@ -53,6 +56,36 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         render()
+        checkForUpdate()
+    }
+
+    // A newer version on KoboPath's download page, if there is one.
+    private var newerVersion: Int? = null
+
+    private fun checkForUpdate() {
+        Thread {
+            val latest = try {
+                val connection = URL(BuildConfig.RELEASE_URL + "/version.json").openConnection() as HttpURLConnection
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 10_000
+                connection.instanceFollowRedirects = true
+                try {
+                    if (connection.responseCode == 200) {
+                        JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).optInt("versionCode", 0)
+                    } else 0
+                } finally {
+                    connection.disconnect()
+                }
+            } catch (e: Exception) {
+                0
+            }
+            if (latest > BuildConfig.VERSION_CODE) {
+                runOnUiThread {
+                    newerVersion = latest
+                    render()
+                }
+            }
+        }.start()
     }
 
     // kobopath://connect?token=…&api=…&name=… from KoboPath's Bank alerts page.
@@ -107,6 +140,17 @@ class MainActivity : Activity() {
         content.removeAllViews()
         content.addView(text("KoboPath", 30f, Color.WHITE, bold = true, serif = true))
         content.addView(text("Bank SMS, added automatically", 15f, MUTED).also { it.setPadding(0, dp(4), 0, dp(22)) })
+
+        newerVersion?.let {
+            content.addView(card {
+                addView(text("Update available", 17f, Color.WHITE, bold = true))
+                addView(text("A newer KoboPath is ready. Download it, open the file and tap Update; you stay connected.", 14f, MUTED)
+                    .also { v -> v.setPadding(0, dp(6), 0, 0) })
+                addView(button("Update", primary = true) {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.RELEASE_URL + "/kobopath.apk")))
+                })
+            })
+        }
 
         val connected = store.connected
         val permitted = hasSmsPermission()
@@ -171,6 +215,10 @@ class MainActivity : Activity() {
 
         content.addView(button("Open KoboPath", primary = connected && permitted) { openWeb("/") }.also {
             (it.layoutParams as LinearLayout.LayoutParams).topMargin = dp(22)
+        })
+        content.addView(text("Version ${BuildConfig.VERSION_NAME}", 12f, MUTED).also {
+            it.setPadding(dp(4), dp(16), dp(4), 0)
+            it.gravity = Gravity.CENTER
         })
         if (connected) {
             content.addView(button("Disconnect this phone", primary = false) {
