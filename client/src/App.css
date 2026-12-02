@@ -3722,3 +3722,31 @@ html.theme-transition .segmented-option svg {
 .android-note { display: block; margin-top: 6px; }
 
 .alerts-remove { font-size: 12px; color: var(--danger); }
+
+/* Money assistant: a change to confirm */
+.proposal-card {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--accent-border);
+  background: var(--bg);
+}
+.proposal-card.is-done { border-color: rgba(34, 197, 94, 0.45); }
+.proposal-card.is-cancelled { opacity: 0.6; border-color: var(--border); }
+.proposal-title {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.is-done .proposal-title { color: #22c55e; }
+.is-cancelled .proposal-title { color: var(--text); }
+.proposal-tx { display: flex; flex-direction: column; gap: 2px; }
+.proposal-tx strong { font-size: 18px; }
+.proposal-tx.is-old { opacity: 0.6; }
+.proposal-tx.is-old strong { text-decoration: line-through; }
+.proposal-arrow { display: block; margin: 4px 0; color: var(--text); }
+.proposal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+.proposal-error { margin: 8px 0 0; font-size: 13px; color: var(--danger); }

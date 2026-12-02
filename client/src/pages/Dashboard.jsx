@@ -33,6 +33,13 @@ function Dashboard() {
   const [trend, setTrend] = useState([]);
   const [recent, setRecent] = useState([]);
   const [upcoming, setUpcoming] = useState(null);
+  // Bumped when the money assistant changes a transaction, to reload.
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const reload = () => setVersion((v) => v + 1);
+    window.addEventListener("kobopath:transactions-changed", reload);
+    return () => window.removeEventListener("kobopath:transactions-changed", reload);
+  }, []);
 
   // Loaded separately so a problem here never blanks the whole dashboard.
   useEffect(() => {
@@ -48,7 +55,7 @@ function Dashboard() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [version]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -91,7 +98,7 @@ function Dashboard() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [version]);
 
   const currency = user?.currency || "NGN";
   const totalSpent = byCategory.reduce((sum, c) => sum + c.total, 0);
@@ -123,7 +130,7 @@ function Dashboard() {
 
       <Banner>{error}</Banner>
 
-      <SafeToSpend currency={currency} />
+      <SafeToSpend key={version} currency={currency} />
 
       <div className="stat-cards">
         <div className="stat-card-lg">

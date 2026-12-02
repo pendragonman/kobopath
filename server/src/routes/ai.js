@@ -9,6 +9,7 @@ import { DEFAULT_CATEGORIES, ensureCategories, isMissingTable } from "../lib/cat
 import { isDemoEmail } from "../lib/demo.js";
 import { aiEnabled, aiModel, suggestCategories, suggestMapping, maskDigits, AiError } from "../lib/ai.js";
 import { askAssistant } from "../lib/assistant.js";
+import { applyProposal, ProposalError } from "../lib/proposals.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -185,6 +186,21 @@ router.post(
       res.json(await askAssistant(user, history));
     } catch (err) {
       return sendAiError(res, err);
+    }
+  })
+);
+
+// Applies a change the assistant proposed, once the person taps Confirm.
+router.post(
+  "/confirm",
+  asyncHandler(async (req, res) => {
+    const token = typeof req.body?.token === "string" ? req.body.token : "";
+    if (!token) return res.status(400).json({ error: "Nothing to confirm" });
+    try {
+      res.json(await applyProposal(req.userId, token));
+    } catch (err) {
+      if (err instanceof ProposalError) return res.status(409).json({ error: err.message });
+      throw err;
     }
   })
 );

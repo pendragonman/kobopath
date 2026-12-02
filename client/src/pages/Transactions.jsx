@@ -70,6 +70,13 @@ function Transactions() {
 
   const [reloadKey, setReloadKey] = useState(0);
 
+  // The money assistant added, changed or deleted something: show it.
+  useEffect(() => {
+    const reload = () => setReloadKey((key) => key + 1);
+    window.addEventListener("kobopath:transactions-changed", reload);
+    return () => window.removeEventListener("kobopath:transactions-changed", reload);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
