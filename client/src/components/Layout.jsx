@@ -8,6 +8,8 @@ import Avatar from "./Avatar";
 import { CategoriesProvider } from "../context/CategoriesContext";
 import Assistant from "./Assistant";
 import CurrencyGate from "./CurrencyGate";
+import { InsightsProvider } from "../context/InsightsContext";
+import { InsightsBell, InsightsSheet } from "./InsightsUI";
 import {
   IconOverview,
   IconWallet,
@@ -95,10 +97,12 @@ function Layout() {
   }, [open]);
 
   return (
+    <InsightsProvider>
     <div className="app-shell">
       <header className="topbar">
         <span className="brand">KoboPath</span>
         <div className="topbar-actions">
+          {!user?.demo && <InsightsBell />}
           <ThemeToggle />
           <button
             className={`nav-toggle ${open ? "open" : ""}`}
@@ -117,7 +121,10 @@ function Layout() {
       <aside id="sidebar" className={`sidebar ${open ? "sidebar-open" : ""}`}>
         <div className="sidebar-head">
           <span className="brand sidebar-brand">KoboPath</span>
-          <ThemeToggle />
+          <span className="sidebar-head-actions">
+            {!user?.demo && <InsightsBell />}
+            <ThemeToggle />
+          </span>
         </div>
         <NavLink
           to="/settings"
@@ -202,7 +209,9 @@ function Layout() {
         </CurrencyGate>
         <Assistant />
       </main>
+      <InsightsSheet />
     </div>
+    </InsightsProvider>
   );
 }
 
