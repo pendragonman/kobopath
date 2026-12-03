@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../api";
 import { formatMoney } from "../format";
+import { InsightTicker } from "./InsightsUI";
 
 // The dashboard's headline: how much can be spent each day without
 // touching money that's needed for bills before the next income.
@@ -79,6 +80,8 @@ function SafeToSpend({ currency }) {
           </p>
         </>
       )}
+
+      <InsightTicker />
 
       <button type="button" className="safe-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         {open ? "Hide how this is worked out" : "How is this worked out?"}
