@@ -4185,7 +4185,6 @@ tr.is-selected td { background: var(--accent-bg); }
   .bottom-tab.is-active .bottom-label { max-width: 90px; opacity: 1; transition-delay: 0s, 0.08s; }
   .bottom-tab { box-sizing: border-box; flex-shrink: 0; }
   .bottom-tab svg { transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
-  .bottom-tab.is-active svg { transform: scale(1.08); }
   .bottom-pill {
     position: absolute;
     top: 6px;
@@ -4270,8 +4269,38 @@ tr.is-selected td { background: var(--accent-bg); }
 .safe-head { display: flex; align-items: center; justify-content: space-between; }
 .safe-head .safe-label { margin: 0; }
 .safe-more {
+  display: inline-flex; align-items: center; justify-content: center;
   width: 36px; height: 36px; border: none; border-radius: 50%;
-  background: var(--accent-bg); color: var(--text-h); font-size: 16px; font-weight: 800; letter-spacing: 1px; cursor: pointer;
+  background: var(--accent-bg); color: var(--text-h); cursor: pointer;
+  -webkit-tap-highlight-color: transparent; transition: background 0.2s ease;
+}
+.safe-more:active { transform: scale(0.92); }
+/* The three dots swing upright when the breakdown opens, and back again. */
+.safe-dots { display: inline-flex; gap: 3px; transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.safe-dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.safe-more[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); }
+.safe-more[aria-expanded="true"] .safe-dots { transform: rotate(90deg); }
+.safe-more[aria-expanded="true"] .safe-dots i:nth-child(2) { transform: scale(1.25); }
+
+/* Tab icons move when their tab is picked: Home's tiles spread out (and fold
+   back together when you leave), Activity's arrows push apart, the wallet
+   tips open and the person looks up. */
+.bottom-tab svg * { transform-box: fill-box; transform-origin: center; transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.bottom-tab[href="/"] svg rect:nth-of-type(1) { transform: translate(1.2px, 1.2px) scale(0.9); }
+.bottom-tab[href="/"] svg rect:nth-of-type(2) { transform: translate(-1.2px, 1.2px) scale(0.9); }
+.bottom-tab[href="/"] svg rect:nth-of-type(3) { transform: translate(-1.2px, -1.2px) scale(0.9); }
+.bottom-tab[href="/"] svg rect:nth-of-type(4) { transform: translate(1.2px, -1.2px) scale(0.9); }
+.bottom-tab[href="/"].is-active svg rect:nth-of-type(1) { transform: translate(-0.6px, -0.6px); }
+.bottom-tab[href="/"].is-active svg rect:nth-of-type(2) { transform: translate(0.6px, -0.6px); }
+.bottom-tab[href="/"].is-active svg rect:nth-of-type(3) { transform: translate(0.6px, 0.6px); }
+.bottom-tab[href="/"].is-active svg rect:nth-of-type(4) { transform: translate(-0.6px, 0.6px); }
+.bottom-tab[href="/transactions"].is-active svg path:nth-of-type(1) { transform: translateX(1.5px); }
+.bottom-tab[href="/transactions"].is-active svg path:nth-of-type(2) { transform: translateX(-1.5px); }
+.bottom-tab[href="/accounts"].is-active svg path:nth-of-type(1) { transform: rotate(-8deg); }
+.bottom-tab[href="/accounts"].is-active svg path:nth-of-type(2) { transform: translateX(-1.5px); }
+.bottom-tab[href="/settings"].is-active svg circle { transform: translateY(-1.2px); }
+@media (prefers-reduced-motion: reduce) {
+  .safe-dots, .safe-dots i, .bottom-tab svg * { transition: none; }
 }
 .safe-card .safe-amount { font-family: var(--sans); font-weight: 800; letter-spacing: -0.03em; font-size: clamp(36px, 11vw, 48px); margin-top: 4px; }
 .safe-card .safe-amount .money-kobo { font-size: 0.62em; }
