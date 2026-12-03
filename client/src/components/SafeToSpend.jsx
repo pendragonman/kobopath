@@ -72,7 +72,11 @@ function SafeToSpend({ currency, savings = 0 }) {
           aria-label={open ? "Hide how this is worked out" : "How is this worked out?"}
           title="How is this worked out?"
         >
-          ···
+          <span className="safe-dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
         </button>
       </div>
       {short ? (
