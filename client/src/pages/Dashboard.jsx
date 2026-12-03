@@ -20,9 +20,15 @@ import { useAuth } from "../context/AuthContext";
 import { formatMoney, formatCompact, MONTH_NAMES, notInFuture, dueLabel } from "../format";
 import Banner from "../components/Banner";
 import SafeToSpend from "../components/SafeToSpend";
+import { AccountStrip, AccountFocus, useChosenAccount } from "../components/AccountCards";
 import { IconWallet, IconArrowUp, IconArrowDown, IconPiggyBank, IconRepeat } from "../components/icons";
 
 const COLORS = ["#7c3aed", "#0d9488", "#d97706", "#a78bfa", "#3b82f6", "#fbbf24", "#db2777"];
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
 
 function Dashboard() {
   const { colorOf } = useCategories();
@@ -109,6 +115,7 @@ function Dashboard() {
   const hasAccounts = Boolean(accounts?.items?.length);
   const totalBalance = hasAccounts ? accounts.totalBalance : summary?.totalBalance;
   const activeAccounts = (accounts?.items || []).filter((a) => !a.archived);
+  const [chosen, choose] = useChosenAccount(activeAccounts);
 
   // Shimmer only while the first load is in flight — a failed load shows a dash.
   const statsLoading = loading && !summary;
@@ -126,11 +133,20 @@ function Dashboard() {
 
   return (
     <div>
-      <h1 className="page-title">Dashboard</h1>
+      <header className="dash-hello">
+        <span>{greeting()}</span>
+        <h1>{String(user?.name || "").split(/\s+/)[0] || "Welcome"}</h1>
+      </header>
 
       <Banner>{error}</Banner>
 
-      <SafeToSpend key={version} currency={currency} />
+      <AccountStrip accounts={activeAccounts} currentId={chosen?.id} onChoose={choose} currency={currency} />
+
+      <SafeToSpend key={version} currency={currency} savings={summary?.savingsTotal} />
+
+      <AccountFocus account={chosen} currency={currency} version={version} />
+
+      <h2 className="dash-section-title">This month</h2>
 
       <div className="stat-cards">
         <div className="stat-card-lg">
@@ -312,83 +328,6 @@ function Dashboard() {
         </div>
       )}
 
-      <div className="panel" style={{ marginTop: 24 }}>
-        <div className="panel-head">
-          <h2>Accounts</h2>
-          <Link className="link-arrow" to="/accounts">
-            {activeAccounts.length ? "Manage →" : "Set up accounts →"}
-          </Link>
-        </div>
-
-        {activeAccounts.length === 0 ? (
-          <p className="empty-state">
-            Track balances per bank, cash or wallet account, and move money between them without
-            skewing your reports.
-            <Link className="btn btn-primary" to="/accounts">
-              + Add an account
-            </Link>
-          </p>
-        ) : (
-          <ul className="activity-list">
-            {activeAccounts.map((account) => (
-              <li className="activity-item" key={account.id}>
-                <span className="activity-icon">
-                  <IconWallet width={16} height={16} />
-                </span>
-                <div className="activity-desc">
-                  <strong>{account.name}</strong>
-                  <span>{account.type.charAt(0) + account.type.slice(1).toLowerCase()}</span>
-                </div>
-                <span className={account.balance < 0 ? "amount-negative" : "amount-positive"}>
-                  {formatMoney(account.balance, currency)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <div className="panel" style={{ marginTop: 24 }}>
-        <div className="panel-head">
-          <h2>Recent activity</h2>
-          <Link className="link-arrow" to="/transactions">
-            View all →
-          </Link>
-        </div>
-
-        {recent.length === 0 ? (
-          <p className="empty-state">
-            Nothing logged yet.
-            <Link className="btn btn-primary" to="/transactions">
-              + Add transaction
-            </Link>
-          </p>
-        ) : (
-          <ul className="activity-list">
-            {recent.map((t) => (
-              <li className="activity-item" key={t.id}>
-                <span className={`activity-icon ${t.type === "INCOME" ? "income" : "expense"}`}>
-                  {t.type === "INCOME" ? (
-                    <IconArrowUp width={16} height={16} />
-                  ) : (
-                    <IconArrowDown width={16} height={16} />
-                  )}
-                </span>
-                <div className="activity-desc">
-                  <strong>{t.merchant || t.description || t.category}</strong>
-                  <span>
-                    {t.category} · {t.date.slice(0, 10)}
-                  </span>
-                </div>
-                <span className={t.type === "INCOME" ? "amount-positive" : "amount-negative"}>
-                  {t.type === "INCOME" ? "+" : "-"}
-                  {formatMoney(t.amount, currency)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
     </div>
   );
 }

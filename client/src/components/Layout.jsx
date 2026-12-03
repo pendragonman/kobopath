@@ -10,6 +10,7 @@ import Assistant from "./Assistant";
 import CurrencyGate from "./CurrencyGate";
 import { InsightsProvider } from "../context/InsightsContext";
 import { InsightsBell, InsightsSheet } from "./InsightsUI";
+import BottomNav from "./BottomNav";
 import {
   IconOverview,
   IconWallet,
@@ -214,6 +215,7 @@ function Layout() {
         </CurrencyGate>
         <Assistant />
       </main>
+      <BottomNav />
       <InsightsSheet />
     </div>
     </InsightsProvider>
