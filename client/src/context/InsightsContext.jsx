@@ -107,10 +107,23 @@ export function InsightsProvider({ children }) {
     });
   }, [raw]);
 
-  const value = useMemo(() => ({ items, unseen, hide, open, openList, close: () => setOpen(false) }), [items, unseen, hide, open, openList]);
+  // Settings → "Show dismissed notes again".
+  const resetHidden = useCallback(() => {
+    const empty = new Set();
+    saveSet(HIDDEN_KEY, empty);
+    setHidden(empty);
+    load();
+  }, [load]);
+
+  const value = useMemo(
+    () => ({ items, unseen, hide, open, openList, close: () => setOpen(false), resetHidden, hiddenCount: hidden.size }),
+    [items, unseen, hide, open, openList, resetHidden, hidden.size]
+  );
   return <InsightsContext.Provider value={value}>{children}</InsightsContext.Provider>;
 }
 
 export function useInsights() {
-  return useContext(InsightsContext) || { items: [], unseen: 0, hide() {}, open: false, openList() {}, close() {} };
+  return (
+    useContext(InsightsContext) || { items: [], unseen: 0, hide() {}, open: false, openList() {}, close() {}, resetHidden() {}, hiddenCount: 0 }
+  );
 }

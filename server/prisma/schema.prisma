@@ -235,3 +235,13 @@ model DeviceLink {
   lastSeenAt           DateTime?
   disconnectedAt       DateTime?
 }
+
+// Why people deleted their accounts, kept without any link to who they were
+// (no user id, no email), so KoboPath can learn what to improve.
+model DeletionFeedback {
+  id         String   @id @default(uuid())
+  reason     String
+  details    String?
+  daysActive Int?
+  createdAt  DateTime @default(now())
+}

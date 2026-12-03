@@ -55,4 +55,25 @@ export async function sendPasswordResetEmail(to, name, link) {
   });
 }
 
+const escapeHtml = (text) =>
+  String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+// A message from the Support page, sent to KoboPath's own inbox. Replying
+// goes straight to the person who wrote it.
+export async function sendSupportMessage({ name, email, topic, message, userId }) {
+  const inbox = process.env.SUPPORT_EMAIL || process.env.GMAIL_USER;
+  await transporter.sendMail({
+    from: `"KoboPath Support" <${process.env.GMAIL_USER}>`,
+    to: inbox,
+    replyTo: email,
+    subject: `[Support] ${topic}: ${String(message).slice(0, 60).replace(/\s+/g, " ")}`,
+    text: `From: ${name} <${email}>${userId ? ` (account ${userId})` : " (not signed in)"}\nTopic: ${topic}\n\n${message}`,
+    html: `<div style="font-family: sans-serif; max-width: 560px;">
+      <p><strong>From:</strong> ${escapeHtml(name)} &lt;${escapeHtml(email)}&gt;${userId ? ` · account ${escapeHtml(userId)}` : " · not signed in"}</p>
+      <p><strong>Topic:</strong> ${escapeHtml(topic)}</p>
+      <p style="white-space: pre-wrap;">${escapeHtml(message)}</p>
+    </div>`,
+  });
+}
+
 export default transporter;

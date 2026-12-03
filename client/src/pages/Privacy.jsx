@@ -70,6 +70,13 @@ const sections = [
           making a new alerts address on the Bank alerts page.
         </p>
 
+        <h3>Support messages</h3>
+        <p>
+          If you write to us from the Help &amp; support page, we receive your name, email, the topic
+          and your message (and your account id if you’re signed in) by email, and use them only to
+          answer you.
+        </p>
+
         <h3>Security information</h3>
         <ul>
           <li>
@@ -194,7 +201,8 @@ const sections = [
         <li>
           <strong>Your account and records:</strong> until you delete your account. Deleting it
           in Settings removes your account and everything in it from our database straight
-          away. Copies may remain in our providers’ backups for a short period before they’re
+          away. The reason you choose when leaving (and any comment) is kept without your name,
+          email or anything that links it to you. Copies may remain in our providers’ backups for a short period before they’re
           overwritten.
         </li>
         <li>
