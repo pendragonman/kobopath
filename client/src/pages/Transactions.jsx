@@ -204,9 +204,18 @@ function Transactions() {
     setPage(1);
   }
 
-  function openCreate() {
+  // Dashboard quick actions: /transactions?new=expense or ?new=income.
+  const wantNew = searchParams.get("new");
+  const [openedFromLink, setOpenedFromLink] = useState(false);
+  useEffect(() => {
+    if (openedFromLink || !wantNew || loading) return;
+    setOpenedFromLink(true);
+    openCreate(wantNew === "income" ? "INCOME" : "EXPENSE");
+  }, [wantNew, loading, openedFromLink]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function openCreate(type) {
     setEditingId(null);
-    const blank = emptyForm();
+    const blank = { ...emptyForm(), ...(type === "INCOME" || type === "EXPENSE" ? { type } : {}) };
     setForm({ ...blank, category: namesFor(blank.type)[0] || "Other", accountId: accounts[0]?.id || "" });
     setFormError("");
     setShowForm(true);

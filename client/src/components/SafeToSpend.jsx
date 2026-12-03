@@ -3,13 +3,14 @@ import { Link } from "react-router-dom";
 import api from "../api";
 import { formatMoney } from "../format";
 import { InsightTicker } from "./InsightsUI";
+import Money from "./Money";
 
 // The dashboard's headline: how much can be spent each day without
 // touching money that's needed for bills before the next income.
 
 const day = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
-function SafeToSpend({ currency }) {
+function SafeToSpend({ currency, savings = 0 }) {
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
@@ -61,10 +62,24 @@ function SafeToSpend({ currency }) {
 
   return (
     <section className={`safe-card safe-${data.status}`}>
-      <p className="safe-label">Safe to spend</p>
+      <div className="safe-head">
+        <p className="safe-label">Safe to spend</p>
+        <button
+          type="button"
+          className="safe-more"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-label={open ? "Hide how this is worked out" : "How is this worked out?"}
+          title="How is this worked out?"
+        >
+          ···
+        </button>
+      </div>
       {short ? (
         <>
-          <p className="safe-amount">{formatMoney(Math.abs(data.safeToSpend), currency)} short</p>
+          <p className="safe-amount">
+            <Money amount={Math.abs(data.safeToSpend)} currency={currency} /> short
+          </p>
           <p className="safe-sub">
             Your bills {untilText} add up to more than the money in your everyday accounts.
           </p>
@@ -72,7 +87,7 @@ function SafeToSpend({ currency }) {
       ) : (
         <>
           <p className="safe-amount">
-            {formatMoney(data.perDay, currency)}
+            <Money amount={data.perDay} currency={currency} />
             <span className="safe-per"> a day</span>
           </p>
           <p className="safe-sub">
@@ -81,11 +96,34 @@ function SafeToSpend({ currency }) {
         </>
       )}
 
-      <InsightTicker />
+      <div className="safe-tiles">
+        <div className="safe-tile">
+          <span>🕒 Bills before {data.untilKind === "payday" ? "payday" : "month end"}</span>
+          <strong>
+            <Money amount={data.billsTotal} currency={currency} />
+          </strong>
+        </div>
+        <div className="safe-tile">
+          <span>🎯 In savings goals</span>
+          <strong>
+            <Money amount={savings || 0} currency={currency} />
+          </strong>
+        </div>
+      </div>
 
-      <button type="button" className="safe-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        {open ? "Hide how this is worked out" : "How is this worked out?"}
-      </button>
+      <div className="safe-actions">
+        <Link className="safe-action is-main" to="/transactions?new=expense">
+          ＋ Expense
+        </Link>
+        <Link className="safe-action" to="/transactions?new=income">
+          ↙ Income
+        </Link>
+        <Link className="safe-action" to="/accounts?transfer=1">
+          ⇄ Transfer
+        </Link>
+      </div>
+
+      <InsightTicker />
 
       {open && (
         <div className="safe-breakdown">

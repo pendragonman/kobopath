@@ -4,6 +4,7 @@ import api from "../api";
 import { useAuth } from "../context/AuthContext";
 import { IconSparkle } from "./icons";
 import { formatMoney } from "../format";
+import { OPEN_ASSISTANT } from "./BottomNav";
 
 // Pages that show transactions listen for this and reload.
 const CHANGED_EVENT = "kobopath:transactions-changed";
@@ -196,6 +197,13 @@ function Assistant() {
     }
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, busy]);
+
+  // The "Ask" tab in the bottom bar opens (or closes) the assistant.
+  useEffect(() => {
+    const toggle = () => setOpen((o) => !o);
+    window.addEventListener(OPEN_ASSISTANT, toggle);
+    return () => window.removeEventListener(OPEN_ASSISTANT, toggle);
+  }, []);
 
   useEffect(() => {
     if (!open) return;

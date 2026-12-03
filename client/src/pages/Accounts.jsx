@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
 import { formatMoney } from "../format";
@@ -190,6 +190,15 @@ function Accounts() {
       setDeleting(false);
     }
   }
+
+  // Dashboard quick action: /accounts?transfer=1.
+  const [searchParams] = useSearchParams();
+  const [transferFromLink, setTransferFromLink] = useState(false);
+  useEffect(() => {
+    if (transferFromLink || !searchParams.get("transfer") || loading || activeAccounts.length < 2) return;
+    setTransferFromLink(true);
+    openTransfer();
+  }, [searchParams, loading, activeAccounts.length, transferFromLink]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function openTransfer() {
     setTransfer(emptyTransfer(activeAccounts));

@@ -1,7 +1,7 @@
 :root {
   --text: #4b4b57;
   --text-h: #08060d;
-  --bg: #f7f7fa;
+  --bg: #f2f3f5;
   --bg-soft: #ffffff;
   --border: #e5e4e7;
   --accent: #0f766e;
@@ -80,7 +80,7 @@
   color-scheme: light;
   --text: #4b4b57;
   --text-h: #08060d;
-  --bg: #f7f7fa;
+  --bg: #f2f3f5;
   --bg-soft: #ffffff;
   --border: #e5e4e7;
   --accent: #0f766e;

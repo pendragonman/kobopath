@@ -63,6 +63,36 @@ function SectionHead({ Icon, tone = "accent", title, children }) {
   );
 }
 
+// A tappable settings row; tapping opens its controls underneath.
+function Row({ id, openRow, setOpenRow, Icon, tone = "accent", title, sub, children }) {
+  const isOpen = openRow === id;
+  return (
+    <div className={`settings-row${isOpen ? " is-open" : ""}`}>
+      <button
+        type="button"
+        className="list-row"
+        aria-expanded={isOpen}
+        aria-controls={`settings-${id}`}
+        onClick={() => setOpenRow(isOpen ? null : id)}
+      >
+        <span className={`list-icon settings-card-icon tone-${tone}`}>
+          <Icon />
+        </span>
+        <span className="list-text">
+          <strong>{title}</strong>
+          {sub && <span>{sub}</span>}
+        </span>
+        <span className="list-chev" aria-hidden="true">›</span>
+      </button>
+      {isOpen && (
+        <div className="settings-row-body" id={`settings-${id}`}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function memberSince(createdAt) {
   if (!createdAt) return null;
   return new Date(createdAt).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
@@ -326,6 +356,8 @@ function Settings() {
   const [exporting, setExporting] = useState(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const { resetHidden, hiddenCount } = useInsights();
+  const [openRow, setOpenRow] = useState(null);
+  const rowProps = { openRow, setOpenRow };
 
   useEffect(() => {
     let cancelled = false;
@@ -407,207 +439,221 @@ function Settings() {
         </div>
       </section>
 
-      <div className="settings-grid">
-        <form className="panel settings-card" onSubmit={handleSubmit}>
-          <SectionHead Icon={IconUser} title="Profile">
-            How your name appears and which currency amounts are shown in.
-          </SectionHead>
+      <p className="list-group-title">Account</p>
+      <div className="list-group settings-list">
+        <Row id="profile" {...rowProps} Icon={IconUser} title="Profile" sub={`${user?.name || ""} · ${user?.currency || "NGN"}`}>
+          <form className="panel settings-card" onSubmit={handleSubmit}>
+            <SectionHead Icon={IconUser} title="Profile">
+              How your name appears and which currency amounts are shown in.
+            </SectionHead>
 
-          <label className="field">
-            Name
-            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required />
-          </label>
+            <label className="field">
+              Name
+              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required />
+            </label>
 
-          <label className="field">
-            Show amounts in
-            <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-              {CURRENCIES.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-            <span className="field-hint">
-              Your records are kept in {CURRENCY_NAMES[user?.baseCurrency || "NGN"]}. Choosing another
-              currency converts what you see at today’s exchange rate; nothing you’ve recorded
-              changes.
-            </span>
-          </label>
+            <label className="field">
+              Show amounts in
+              <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                {CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+              <span className="field-hint">
+                Your records are kept in {CURRENCY_NAMES[user?.baseCurrency || "NGN"]}. Choosing another
+                currency converts what you see at today’s exchange rate; nothing you’ve recorded
+                changes.
+              </span>
+            </label>
 
-          {saveError && (
-            <div className="banner banner-error" role="alert" style={{ marginBottom: 0 }}>
-              {saveError}
-            </div>
-          )}
-
-          <div className="settings-actions">
-            <button className="btn btn-primary" type="submit" disabled={saving || !dirty}>
-              {saving ? "Saving…" : "Save changes"}
-            </button>
-            {!dirty && !saving && <span className="settings-hint">No unsaved changes</span>}
-          </div>
-        </form>
-
-        <section className="panel settings-card">
-          <SectionHead Icon={IconPalette} tone="violet" title="Appearance">
-            Pick a theme, or follow your device’s setting.
-          </SectionHead>
-          <div
-            className="segmented"
-            role="radiogroup"
-            aria-label="Theme"
-            style={{ "--active-index": Math.max(0, THEMES.findIndex((t) => t.value === theme)) }}
-          >
-            <span className="segmented-thumb" aria-hidden="true" />
-            {THEMES.map(({ value, label, Icon }) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={theme === value}
-                className={`segmented-option${theme === value ? " is-active" : ""}`}
-                onClick={(event) => setTheme(value, themeOrigin(event.currentTarget))}
-              >
-                <Icon />
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {!user?.demo && <PasswordCard user={user} />}
-
-        {!user?.demo && <PhoneCard />}
-
-        <section className="panel settings-card">
-          <SectionHead Icon={IconBell} tone="amber" title="Insights">
-            The notes in Safe to spend and under the 🔔 bell, worked out from your own numbers.
-          </SectionHead>
-          <div className="settings-actions">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => {
-                resetHidden();
-                notify("Dismissed notes will show again");
-              }}
-              disabled={!hiddenCount}
-            >
-              Show dismissed notes again
-            </button>
-            <span className="settings-hint">{hiddenCount ? `${hiddenCount} dismissed` : "None dismissed"}</span>
-          </div>
-        </section>
-
-        <section className="panel settings-card">
-          <SectionHead Icon={IconDatabase} tone="amber" title="Your data">
-            What’s stored in your account.
-          </SectionHead>
-          <dl className="data-stats">
-            {STAT_LABELS.map(([key, label]) => (
-              <div key={key} className="data-stat">
-                <dt>{label}</dt>
-                <dd>
-                  {stats === null ? (
-                    <span className="skeleton data-stat-skeleton" />
-                  ) : stats === false ? (
-                    "—"
-                  ) : (
-                    stats[key].toLocaleString()
-                  )}
-                </dd>
+            {saveError && (
+              <div className="banner banner-error" role="alert" style={{ marginBottom: 0 }}>
+                {saveError}
               </div>
-            ))}
-          </dl>
-          <div className="settings-actions">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => handleExport("json")}
-              disabled={Boolean(exporting)}
-            >
-              <IconImport />
-              {exporting === "json" ? "Preparing…" : "Download all data (JSON)"}
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => handleExport("csv")}
-              disabled={Boolean(exporting)}
-            >
-              {exporting === "csv" ? "Preparing…" : "Transactions only (CSV)"}
-            </button>
-          </div>
-          <p className="settings-hint">
-            The JSON file has your profile, accounts, transactions, budgets, goals and rules. It
-            never includes your password.
-          </p>
-        </section>
-
-        <section className="panel settings-card">
-          <SectionHead Icon={IconHelp} title="Help & legal">
-            Get help, or read how KoboPath works and handles your data.
-          </SectionHead>
-          <ul className="settings-links">
-            <li>
-              <Link to="/support">Help &amp; support</Link>
-              <span>Common questions and a contact form</span>
-            </li>
-            <li>
-              <a href={`mailto:${CONTACT_EMAIL}`}>Email us</a>
-              <span>{CONTACT_EMAIL}</span>
-            </li>
-            <li>
-              <Link to="/terms">Terms of Service</Link>
-              <span>The rules for using KoboPath</span>
-            </li>
-            <li>
-              <Link to="/privacy">Privacy Policy</Link>
-              <span>What we collect and why</span>
-            </li>
-          </ul>
-        </section>
-
-        <section className="panel settings-card">
-          <SectionHead Icon={IconLogout} tone="muted" title="Session">
-            Sign out of KoboPath on this device.
-          </SectionHead>
-          <div className="settings-actions">
-            <button type="button" className="btn btn-secondary" onClick={logout}>
-              <IconLogout />
-              Log out
-            </button>
-          </div>
-        </section>
-
-        {user?.demo ? (
-          <section className="panel settings-card settings-demo">
-            <SectionHead Icon={IconSparkle} title="Enjoying the demo?">
-              Create a free account to track your own money. This sample data isn’t carried over.
-            </SectionHead>
-            <div className="settings-actions">
-              <button type="button" className="btn btn-primary" onClick={leaveDemoForSignup}>
-                Create your free account
-              </button>
-            </div>
-          </section>
-        ) : (
-          <section className="panel settings-card settings-danger">
-            <SectionHead Icon={IconAlert} tone="danger" title="Danger zone">
-              Deleting your account permanently removes your accounts, transactions, budgets and
-              goals. This cannot be undone.
-            </SectionHead>
-            <div className="settings-actions">
-              <button type="button" className="btn btn-danger-outline" onClick={() => setConfirmingDelete(true)}>
-                Delete account…
-              </button>
-            </div>
-            {confirmingDelete && (
-              <DeleteAccountDialog user={user} onClose={() => setConfirmingDelete(false)} onDeleted={() => navigate("/login")} />
             )}
-          </section>
+
+            <div className="settings-actions">
+              <button className="btn btn-primary" type="submit" disabled={saving || !dirty}>
+                {saving ? "Saving…" : "Save changes"}
+              </button>
+              {!dirty && !saving && <span className="settings-hint">No unsaved changes</span>}
+            </div>
+          </form>
+        </Row>
+        {!user?.demo && (
+          <Row id="security" {...rowProps} Icon={IconLock} tone="violet" title="Security" sub={`Sign in: ${signInLabel(user)}`}>
+            <PasswordCard user={user} />
+          </Row>
+        )}
+        {!user?.demo && (
+          <Row id="phone" {...rowProps} Icon={IconPhone} title="Phone app" sub="Bank SMS and app notifications">
+            <PhoneCard />
+          </Row>
         )}
       </div>
+
+      <p className="list-group-title">App</p>
+      <div className="list-group settings-list">
+        <Row
+          id="appearance"
+          {...rowProps}
+          Icon={IconPalette}
+          tone="violet"
+          title="Appearance"
+          sub={THEMES.find((t) => t.value === theme)?.label || "System"}
+        >
+          <section className="panel settings-card">
+            <SectionHead Icon={IconPalette} tone="violet" title="Appearance">
+              Pick a theme, or follow your device’s setting.
+            </SectionHead>
+            <div
+              className="segmented"
+              role="radiogroup"
+              aria-label="Theme"
+              style={{ "--active-index": Math.max(0, THEMES.findIndex((t) => t.value === theme)) }}
+            >
+              <span className="segmented-thumb" aria-hidden="true" />
+              {THEMES.map(({ value, label, Icon }) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={theme === value}
+                  className={`segmented-option${theme === value ? " is-active" : ""}`}
+                  onClick={(event) => setTheme(value, themeOrigin(event.currentTarget))}
+                >
+                  <Icon />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        </Row>
+
+        <Row id="insights" {...rowProps} Icon={IconBell} tone="amber" title="Insights" sub={hiddenCount ? `${hiddenCount} dismissed` : "Tips from your own numbers"}>
+          <section className="panel settings-card">
+            <SectionHead Icon={IconBell} tone="amber" title="Insights">
+              The notes in Safe to spend and under the 🔔 bell, worked out from your own numbers.
+            </SectionHead>
+            <div className="settings-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  resetHidden();
+                  notify("Dismissed notes will show again");
+                }}
+                disabled={!hiddenCount}
+              >
+                Show dismissed notes again
+              </button>
+              <span className="settings-hint">{hiddenCount ? `${hiddenCount} dismissed` : "None dismissed"}</span>
+            </div>
+          </section>
+        </Row>
+
+        <Row id="data" {...rowProps} Icon={IconDatabase} tone="amber" title="Your data" sub="See what’s stored, download a copy">
+          <section className="panel settings-card">
+            <SectionHead Icon={IconDatabase} tone="amber" title="Your data">
+              What’s stored in your account.
+            </SectionHead>
+            <dl className="data-stats">
+              {STAT_LABELS.map(([key, label]) => (
+                <div key={key} className="data-stat">
+                  <dt>{label}</dt>
+                  <dd>
+                    {stats === null ? (
+                      <span className="skeleton data-stat-skeleton" />
+                    ) : stats === false ? (
+                      "—"
+                    ) : (
+                      stats[key].toLocaleString()
+                    )}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <div className="settings-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => handleExport("json")}
+                disabled={Boolean(exporting)}
+              >
+                <IconImport />
+                {exporting === "json" ? "Preparing…" : "Download all data (JSON)"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => handleExport("csv")}
+                disabled={Boolean(exporting)}
+              >
+                {exporting === "csv" ? "Preparing…" : "Transactions only (CSV)"}
+              </button>
+            </div>
+            <p className="settings-hint">
+              The JSON file has your profile, accounts, transactions, budgets, goals and rules. It
+              never includes your password.
+            </p>
+          </section>
+        </Row>
+      </div>
+
+      <p className="list-group-title">Help</p>
+      <div className="list-group settings-list">
+        <Link className="list-row" to="/support">
+          <span className="list-icon settings-card-icon tone-accent"><IconHelp /></span>
+          <span className="list-text"><strong>Help &amp; support</strong><span>Common questions and a contact form</span></span>
+          <span className="list-chev" aria-hidden="true">›</span>
+        </Link>
+        <a className="list-row" href={`mailto:${CONTACT_EMAIL}`}>
+          <span className="list-icon settings-card-icon tone-accent">✉</span>
+          <span className="list-text"><strong>Email us</strong><span>{CONTACT_EMAIL}</span></span>
+          <span className="list-chev" aria-hidden="true">›</span>
+        </a>
+        <Link className="list-row" to="/terms">
+          <span className="list-icon settings-card-icon tone-muted">§</span>
+          <span className="list-text"><strong>Terms of Service</strong><span>The rules for using KoboPath</span></span>
+          <span className="list-chev" aria-hidden="true">›</span>
+        </Link>
+        <Link className="list-row" to="/privacy">
+          <span className="list-icon settings-card-icon tone-muted"><IconShield /></span>
+          <span className="list-text"><strong>Privacy Policy</strong><span>What we collect and why</span></span>
+          <span className="list-chev" aria-hidden="true">›</span>
+        </Link>
+      </div>
+
+      {user?.demo && (
+        <section className="panel settings-card settings-demo" style={{ marginTop: 22 }}>
+          <SectionHead Icon={IconSparkle} title="Enjoying the demo?">
+            Create a free account to track your own money. This sample data isn’t carried over.
+          </SectionHead>
+          <div className="settings-actions">
+            <button type="button" className="btn btn-primary" onClick={leaveDemoForSignup}>
+              Create your free account
+            </button>
+          </div>
+        </section>
+      )}
+
+      <div className="list-group settings-list settings-exit">
+        <button type="button" className="list-row is-danger" onClick={logout}>
+          <span className="list-icon settings-card-icon tone-danger"><IconLogout /></span>
+          <span className="list-text"><strong>Log out</strong><span>Sign out on this device</span></span>
+        </button>
+        {!user?.demo && (
+          <button type="button" className="list-row is-danger" onClick={() => setConfirmingDelete(true)}>
+            <span className="list-icon settings-card-icon tone-danger"><IconAlert /></span>
+            <span className="list-text"><strong>Delete account</strong><span>Permanently remove everything</span></span>
+          </button>
+        )}
+      </div>
+      {confirmingDelete && (
+        <DeleteAccountDialog user={user} onClose={() => setConfirmingDelete(false)} onDeleted={() => navigate("/login")} />
+      )}
     </div>
   );
 }
