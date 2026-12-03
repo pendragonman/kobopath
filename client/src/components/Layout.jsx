@@ -24,6 +24,7 @@ import {
   IconRepeat,
   IconTrend,
   IconBell,
+  IconHelp,
 } from "./icons";
 
 // Grouped so the menu reads at a glance instead of as one long list.
@@ -167,6 +168,10 @@ function Layout() {
         </nav>
 
         <div className="sidebar-footer">
+          <NavLink to="/support" className="sidebar-footer-link" onClick={() => setOpen(false)}>
+            <IconHelp />
+            <span>Help &amp; support</span>
+          </NavLink>
           <NavLink
             to="/settings"
             className={({ isActive }) => `sidebar-footer-link ${isActive ? "active" : ""}`}

@@ -24,6 +24,7 @@ import Share from "./pages/Share";
 import Landing from "./pages/Landing";
 import NotFound from "./pages/NotFound";
 import Privacy from "./pages/Privacy";
+import Support from "./pages/Support";
 import Terms from "./pages/Terms";
 import "./App.css";
 
@@ -39,6 +40,7 @@ function App() {
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/privacy" element={<Privacy />} />
+            <Route path="/support" element={<Support />} />
             <Route path="/terms" element={<Terms />} />
             <Route path="/share" element={<Share />} />
             <Route

@@ -593,12 +593,83 @@ router.patch(
   })
 );
 
+// Deleting an account needs a reason, the account's email typed out, and
+// the password when the account has one, so it can't happen by accident or
+// by someone who just picked up an unlocked phone.
+export const DELETE_REASONS = ["not_using", "missing_features", "hard_to_use", "privacy", "other_app", "duplicate", "other"];
+const deleteSchema = z.object({
+  reason: z.enum(DELETE_REASONS),
+  details: z.string().trim().max(500).optional(),
+  email: z.string().trim().min(1, "Type your email to confirm"),
+  password: z.string().optional(),
+});
+
+const deleteLimiter = rateLimit({
+  keyPrefix: "delete-account",
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: "Too many attempts. Try again in a few minutes.",
+});
+
 router.delete(
   "/me",
   requireAuth,
+  deleteLimiter,
   asyncHandler(async (req, res) => {
+    const parsed = deleteSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ error: "Choose a reason and type your email to confirm." });
+    const { reason, details, email, password } = parsed.data;
+    if (reason === "other" && !details) return res.status(400).json({ error: "Tell us a little about why you’re leaving." });
+
+    const user = await prisma.user.findUnique({ where: { id: req.userId } });
+    if (!user) return res.status(404).json({ error: "Account not found" });
+    if (email.toLowerCase() !== user.email.toLowerCase()) {
+      return res.status(400).json({ error: "That email doesn’t match this account." });
+    }
+    if (user.passwordHash && !isDemoEmail(user.email)) {
+      if (!password || !(await bcrypt.compare(password, user.passwordHash))) {
+        return res.status(400).json({ error: "That password isn’t right." });
+      }
+    }
+
+    try {
+      await prisma.deletionFeedback.create({
+        data: {
+          reason,
+          details: details || null,
+          daysActive: Math.max(0, Math.round((Date.now() - new Date(user.createdAt).getTime()) / 86400000)),
+        },
+      });
+    } catch (err) {
+      if (!isMissingTable(err)) console.error("Deletion feedback not saved:", err.message);
+    }
     await prisma.user.delete({ where: { id: req.userId } });
     res.status(204).end();
+  })
+);
+
+// Change the password (or add one to a Google sign-in account).
+const passwordSchema = z.object({
+  current: z.string().optional(),
+  next: z.string().min(8, "Use at least 8 characters").max(100),
+});
+
+router.post(
+  "/me/password",
+  requireAuth,
+  deleteLimiter,
+  asyncHandler(async (req, res) => {
+    const parsed = passwordSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+    const user = await prisma.user.findUnique({ where: { id: req.userId } });
+    if (!user || isDemoEmail(user.email)) return res.status(403).json({ error: "The demo account’s password can’t be changed." });
+    if (user.passwordHash) {
+      if (!parsed.data.current || !(await bcrypt.compare(parsed.data.current, user.passwordHash))) {
+        return res.status(400).json({ error: "Your current password isn’t right." });
+      }
+    }
+    await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(parsed.data.next, 10) } });
+    res.json({ ok: true, added: !user.passwordHash });
   })
 );
 

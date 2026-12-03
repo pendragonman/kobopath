@@ -11,6 +11,7 @@ import recurringRoutes from "./routes/recurring.js";
 import aiRoutes from "./routes/ai.js";
 import fxRoutes from "./routes/fx.js";
 import { alertsRouter, inboundRouter } from "./routes/alerts.js";
+import supportRoutes from "./routes/support.js";
 import importRoutes from "./routes/imports.js";
 import budgetRoutes from "./routes/budgets.js";
 import goalRoutes from "./routes/goals.js";
@@ -60,6 +61,7 @@ app.use((req, res, next) => {
 // mounted before the global JSON parser.
 app.use("/api/inbound", inboundRouter);
 app.use(express.json({ limit: "1mb" }));
+app.use("/api/support", supportRoutes);
 
 app.get("/api/health", (req, res) => res.json({ status: "ok" }));
 

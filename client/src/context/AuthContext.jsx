@@ -90,8 +90,9 @@ export function AuthProvider({ children }) {
     setUser(res.data.user);
   }
 
-  async function deleteAccount() {
-    await api.delete("/auth/me");
+  // details: { reason, details, email, password }
+  async function deleteAccount(details) {
+    await api.delete("/auth/me", { data: details });
     localStorage.removeItem("token");
     setUser(null);
   }

@@ -7,6 +7,9 @@ import { useToast } from "../components/Toast";
 import Avatar from "../components/Avatar";
 import { CURRENCY_NAMES } from "../format";
 import { themeOrigin } from "../themeOrigin";
+import Modal from "../components/Modal";
+import { useInsights } from "../context/InsightsContext";
+import { CONTACT_EMAIL } from "../legal";
 import {
   IconUser,
   IconPalette,
@@ -19,6 +22,10 @@ import {
   IconSun,
   IconMoon,
   IconMonitor,
+  IconHelp,
+  IconLock,
+  IconPhone,
+  IconBell,
 } from "../components/icons";
 
 const CURRENCIES = [
@@ -70,8 +77,244 @@ function signInLabel(user) {
   return "Email & password";
 }
 
+const DELETE_REASONS = [
+  ["not_using", "I don’t use it any more"],
+  ["missing_features", "It’s missing something I need"],
+  ["hard_to_use", "It’s hard to set up or use"],
+  ["privacy", "I’m worried about my privacy"],
+  ["other_app", "I’m moving to another app"],
+  ["duplicate", "I have another KoboPath account"],
+  ["other", "Something else"],
+];
+
+// Deleting needs a reason, the account email typed out, the password (when
+// the account has one) and a tick, so it can't happen by accident.
+function DeleteAccountDialog({ user, onClose, onDeleted }) {
+  const { deleteAccount } = useAuth();
+  const [reason, setReason] = useState("");
+  const [details, setDetails] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [understood, setUnderstood] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const needsPassword = Boolean(user?.signIn?.password);
+  const emailMatches = email.trim().toLowerCase() === String(user?.email || "").toLowerCase();
+  const ready = reason && (reason !== "other" || details.trim()) && emailMatches && (!needsPassword || password) && understood;
+
+  async function submit(e) {
+    e.preventDefault();
+    if (!ready) return;
+    setBusy(true);
+    setError("");
+    try {
+      await deleteAccount({ reason, details: details.trim() || undefined, email: email.trim(), password: password || undefined });
+      onDeleted();
+    } catch (err) {
+      setError(err.response?.data?.error || "Could not delete your account. Try again.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title="Delete your account" onClose={busy ? undefined : onClose}>
+      <form className="kp-form delete-form" onSubmit={submit}>
+        <p className="delete-warning">
+          This permanently deletes your accounts, transactions, budgets, goals and alerts. It can’t be undone. If you
+          might want your records later, <strong>download your data first</strong> (Your data → Download all data).
+        </p>
+
+        <fieldset className="delete-reasons">
+          <legend>Why are you leaving?</legend>
+          {DELETE_REASONS.map(([value, label]) => (
+            <label key={value} className={`delete-reason${reason === value ? " is-picked" : ""}`}>
+              <input type="radio" name="reason" value={value} checked={reason === value} onChange={() => setReason(value)} />
+              <span>{label}</span>
+            </label>
+          ))}
+        </fieldset>
+
+        <label className="field">
+          {reason === "other" ? "Tell us more" : "Anything else? (optional)"}
+          <textarea
+            value={details}
+            onChange={(e) => setDetails(e.target.value)}
+            rows={3}
+            maxLength={500}
+            placeholder="What could we have done better?"
+            required={reason === "other"}
+          />
+          <span className="field-hint">Saved without your name or email, only to help us improve.</span>
+        </label>
+
+        <label className="field">
+          <span>
+            Type your email to confirm: <code className="delete-email">{user?.email}</code>
+          </span>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            placeholder="your email"
+            aria-invalid={email ? !emailMatches : undefined}
+          />
+          {email && !emailMatches && <span className="field-hint delete-mismatch">That doesn’t match your account email yet.</span>}
+        </label>
+
+        {needsPassword && (
+          <label className="field">
+            Your password
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+          </label>
+        )}
+
+        <label className="delete-check">
+          <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} />
+          <span>I understand my account and all its data will be deleted for good.</span>
+        </label>
+
+        {error && (
+          <div className="banner banner-error" role="alert">
+            {error}
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>
+            Keep my account
+          </button>
+          <button type="submit" className="btn btn-danger" disabled={!ready || busy}>
+            {busy ? "Deleting…" : "Delete my account"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// Change the password, or add one to a Google sign-in account.
+function PasswordCard({ user }) {
+  const { notify } = useToast();
+  const hasPassword = Boolean(user?.signIn?.password);
+  const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(e) {
+    e.preventDefault();
+    setError("");
+    if (next.length < 8) return setError("Use at least 8 characters.");
+    if (next !== again) return setError("The two new passwords don’t match.");
+    setBusy(true);
+    try {
+      await api.post("/auth/me/password", { current: current || undefined, next });
+      notify(hasPassword ? "Password changed" : "Password added");
+      setOpen(false);
+      setCurrent("");
+      setNext("");
+      setAgain("");
+    } catch (err) {
+      setError(err.response?.data?.error || "Couldn’t change your password.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel settings-card">
+      <SectionHead Icon={IconLock} tone="violet" title="Security">
+        How you sign in: <strong>{signInLabel(user)}</strong>.
+      </SectionHead>
+      {!open ? (
+        <div className="settings-actions">
+          <button type="button" className="btn btn-secondary" onClick={() => setOpen(true)}>
+            {hasPassword ? "Change password" : "Add a password"}
+          </button>
+          {!hasPassword && <span className="settings-hint">So you can also sign in with your email.</span>}
+        </div>
+      ) : (
+        <form className="kp-form" onSubmit={submit}>
+          {hasPassword && (
+            <label className="field">
+              Current password
+              <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
+            </label>
+          )}
+          <label className="field">
+            New password
+            <input type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" minLength={8} required />
+          </label>
+          <label className="field">
+            New password again
+            <input type="password" value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" minLength={8} required />
+          </label>
+          {error && (
+            <div className="banner banner-error" role="alert">
+              {error}
+            </div>
+          )}
+          <div className="settings-actions">
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {busy ? "Saving…" : "Save password"}
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)} disabled={busy}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
+
+// The phone app's connection, in brief (managed on Bank alerts).
+function PhoneCard() {
+  const [device, setDevice] = useState(undefined);
+  useEffect(() => {
+    api
+      .get("/alerts")
+      .then((res) => setDevice(res.data.device || { connected: false }))
+      .catch(() => setDevice(null));
+  }, []);
+  if (device === null) return null;
+  const on = device?.connected;
+  return (
+    <section className="panel settings-card">
+      <SectionHead Icon={IconPhone} title="Phone app">
+        Adds bank SMS and bank app notifications automatically.
+      </SectionHead>
+      {device === undefined ? (
+        <span className="skeleton data-stat-skeleton" />
+      ) : (
+        <p className={`settings-phone ${on ? (device.quiet ? "is-quiet" : "is-on") : "is-off"}`}>
+          <span className="phone-dot" aria-hidden="true" />
+          {on ? (
+            <span>
+              <strong>{device.quiet ? "Connected, but quiet" : "Connected"}</strong> · {device.model || "your phone"}
+              {device.appVersion ? ` · app ${device.appVersion}` : ""}
+            </span>
+          ) : (
+            <strong>Not connected</strong>
+          )}
+        </p>
+      )}
+      <div className="settings-actions">
+        <Link className="btn btn-secondary" to="/alerts">
+          {on ? "Manage" : "Set it up"}
+        </Link>
+      </div>
+    </section>
+  );
+}
+
 function Settings() {
-  const { user, updateUser, logout, deleteAccount } = useAuth();
+  const { user, updateUser, logout } = useAuth();
   const { theme, setTheme } = useTheme();
   const { notify } = useToast();
   const navigate = useNavigate();
@@ -82,8 +325,7 @@ function Settings() {
   const [stats, setStats] = useState(null);
   const [exporting, setExporting] = useState(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState("");
+  const { resetHidden, hiddenCount } = useInsights();
 
   useEffect(() => {
     let cancelled = false;
@@ -133,18 +375,6 @@ function Settings() {
       notify("Export failed — try again", "error");
     } finally {
       setExporting(null);
-    }
-  }
-
-  async function handleDelete() {
-    setDeleting(true);
-    setDeleteError("");
-    try {
-      await deleteAccount();
-      navigate("/login");
-    } catch (err) {
-      setDeleteError(err.response?.data?.error || "Could not delete account");
-      setDeleting(false);
     }
   }
 
@@ -245,6 +475,30 @@ function Settings() {
           </div>
         </section>
 
+        {!user?.demo && <PasswordCard user={user} />}
+
+        {!user?.demo && <PhoneCard />}
+
+        <section className="panel settings-card">
+          <SectionHead Icon={IconBell} tone="amber" title="Insights">
+            The notes in Safe to spend and under the 🔔 bell, worked out from your own numbers.
+          </SectionHead>
+          <div className="settings-actions">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                resetHidden();
+                notify("Dismissed notes will show again");
+              }}
+              disabled={!hiddenCount}
+            >
+              Show dismissed notes again
+            </button>
+            <span className="settings-hint">{hiddenCount ? `${hiddenCount} dismissed` : "None dismissed"}</span>
+          </div>
+        </section>
+
         <section className="panel settings-card">
           <SectionHead Icon={IconDatabase} tone="amber" title="Your data">
             What’s stored in your account.
@@ -288,10 +542,30 @@ function Settings() {
             The JSON file has your profile, accounts, transactions, budgets, goals and rules. It
             never includes your password.
           </p>
-          <p className="settings-legal">
-            How we handle your data: <Link to="/privacy">Privacy Policy</Link> ·{" "}
-            <Link to="/terms">Terms</Link>
-          </p>
+        </section>
+
+        <section className="panel settings-card">
+          <SectionHead Icon={IconHelp} title="Help & legal">
+            Get help, or read how KoboPath works and handles your data.
+          </SectionHead>
+          <ul className="settings-links">
+            <li>
+              <Link to="/support">Help &amp; support</Link>
+              <span>Common questions and a contact form</span>
+            </li>
+            <li>
+              <a href={`mailto:${CONTACT_EMAIL}`}>Email us</a>
+              <span>{CONTACT_EMAIL}</span>
+            </li>
+            <li>
+              <Link to="/terms">Terms of Service</Link>
+              <span>The rules for using KoboPath</span>
+            </li>
+            <li>
+              <Link to="/privacy">Privacy Policy</Link>
+              <span>What we collect and why</span>
+            </li>
+          </ul>
         </section>
 
         <section className="panel settings-card">
@@ -323,40 +597,13 @@ function Settings() {
               Deleting your account permanently removes your accounts, transactions, budgets and
               goals. This cannot be undone.
             </SectionHead>
-            {deleteError && (
-              <div className="banner banner-error" role="alert" style={{ marginBottom: 0 }}>
-                {deleteError}
-              </div>
-            )}
-            {!confirmingDelete ? (
-              <div className="settings-actions">
-                <button
-                  type="button"
-                  className="btn btn-danger-outline"
-                  onClick={() => setConfirmingDelete(true)}
-                >
-                  Delete account
-                </button>
-              </div>
-            ) : (
-              <div className="settings-actions">
-                <button
-                  type="button"
-                  className="btn btn-danger"
-                  onClick={handleDelete}
-                  disabled={deleting}
-                >
-                  {deleting ? "Deleting…" : "Yes, permanently delete my account"}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setConfirmingDelete(false)}
-                  disabled={deleting}
-                >
-                  Cancel
-                </button>
-              </div>
+            <div className="settings-actions">
+              <button type="button" className="btn btn-danger-outline" onClick={() => setConfirmingDelete(true)}>
+                Delete account…
+              </button>
+            </div>
+            {confirmingDelete && (
+              <DeleteAccountDialog user={user} onClose={() => setConfirmingDelete(false)} onDeleted={() => navigate("/login")} />
             )}
           </section>
         )}
