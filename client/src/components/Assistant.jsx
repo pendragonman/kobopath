@@ -180,6 +180,7 @@ function Assistant() {
   const [error, setError] = useState("");
   const [accounts, setAccounts] = useState(null);
   const listRef = useRef(null);
+  const panelRef = useRef(null);
   const inputRef = useRef(null);
 
   useEffect(() => {
@@ -209,7 +210,11 @@ function Assistant() {
     if (!open) return;
     const onKey = (e) => e.key === "Escape" && setOpen(false);
     document.addEventListener("keydown", onKey);
-    inputRef.current?.focus();
+    // Only jump into the text box where there's a real keyboard. On phones
+    // the on-screen keyboard waits until the box itself is tapped.
+    const hasKeyboard = window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
+    if (hasKeyboard) inputRef.current?.focus();
+    else panelRef.current?.focus({ preventScroll: true });
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
@@ -332,7 +337,7 @@ function Assistant() {
     <>
       <button
         type="button"
-        className={`assistant-fab${open ? " is-open" : ""}`}
+        className={`assistant-fab ${open ? "is-open" : "is-closed"}`}
         onClick={() => setOpen((o) => !o)}
         aria-label={open ? "Close the money assistant" : "Ask the money assistant"}
         aria-expanded={open}
@@ -342,7 +347,7 @@ function Assistant() {
       </button>
 
       {open && (
-        <section id="assistant-panel" className="assistant-panel" role="dialog" aria-label="Money assistant">
+        <section id="assistant-panel" className="assistant-panel" role="dialog" aria-label="Money assistant" ref={panelRef} tabIndex={-1}>
           <header className="assistant-head">
             <span className="assistant-title">
               <IconSparkle width={16} height={16} /> Ask KoboPath
