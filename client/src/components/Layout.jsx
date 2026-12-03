@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { PENDING_SHARE_KEY } from "../share";
 import { useFreshStart } from "../freshStart";
 import { useAuth } from "../context/AuthContext";
@@ -61,6 +61,7 @@ const groups = [
 function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [open, setOpen] = useState(false);
   useFreshStart();
 
@@ -210,7 +211,9 @@ function Layout() {
         )}
         <CurrencyGate>
           <CategoriesProvider>
-            <Outlet />
+            <div className="page-enter" key={location.pathname}>
+              <Outlet />
+            </div>
           </CategoriesProvider>
         </CurrencyGate>
         <Assistant />

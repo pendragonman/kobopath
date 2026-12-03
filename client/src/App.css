@@ -4158,11 +4158,36 @@ tr.is-selected td { background: var(--accent-bg); }
     font-weight: 600;
     text-decoration: none;
     cursor: pointer;
-    transition: background 0.25s ease, color 0.25s ease, padding 0.25s ease;
+    position: relative;
+    z-index: 1;
+    gap: 0;
+    -webkit-tap-highlight-color: transparent;
+    transition: color 0.3s ease, padding 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), gap 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
-  .bottom-tab span { display: none; }
-  .bottom-tab.is-active { padding: 0 16px; background: #2a2a2e; color: #fff; }
-  .bottom-tab.is-active span { display: inline; }
+  .bottom-label {
+    display: inline-block;
+    max-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    opacity: 0;
+    transition: max-width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.25s ease;
+  }
+  .bottom-tab.is-active { padding: 0 16px; gap: 8px; color: #fff; }
+  .bottom-tab.is-active .bottom-label { max-width: 90px; opacity: 1; transition-delay: 0s, 0.08s; }
+  .bottom-tab { box-sizing: border-box; flex-shrink: 0; }
+  .bottom-tab svg { transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .bottom-tab.is-active svg { transform: scale(1.08); }
+  .bottom-pill {
+    position: absolute;
+    top: 6px;
+    left: 0;
+    height: 46px;
+    border-radius: 999px;
+    background: #2a2a2e;
+    transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+    will-change: transform, width;
+  }
+  .bottom-pill.is-hidden { opacity: 0; }
   .bottom-tab:active { transform: scale(0.95); }
   .content { padding-bottom: 110px; }
   /* The assistant keeps its own floating button, sitting just above the bar. */
@@ -4173,7 +4198,13 @@ tr.is-selected td { background: var(--accent-bg); }
   }
 }
 @keyframes bar-in { from { opacity: 0; transform: translate(-50%, 20px); } to { opacity: 1; transform: translate(-50%, 0); } }
-@media (prefers-reduced-motion: reduce) { .bottom-nav { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .bottom-nav, .page-enter { animation: none; }
+  .bottom-pill, .bottom-tab, .bottom-label, .bottom-tab svg { transition: none; }
+}
+/* Each page eases in when you switch to it. */
+.page-enter { animation: page-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
 /* ---------- Redesign: Dashboard ---------- */
 .dash-hello { margin: 0 0 14px; }
