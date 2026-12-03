@@ -52,6 +52,7 @@ model User {
   bankLinks    BankLink[]
   deviceLink   DeviceLink?
   alerts       BankAlert[]
+  emailPrefs   EmailPrefs?
 }
 
 model Account {
@@ -244,4 +245,16 @@ model DeletionFeedback {
   details    String?
   daysActive Int?
   createdAt  DateTime @default(now())
+}
+
+// Which KoboPath emails a person gets, and what has already been sent so the
+// daily job never sends the same thing twice. No row means both are on.
+model EmailPrefs {
+  userId       String    @id
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weekly       Boolean   @default(true)
+  bills        Boolean   @default(true)
+  lastWeeklyAt DateTime?
+  billsSent    String[]  @default([])
+  updatedAt    DateTime  @updatedAt
 }

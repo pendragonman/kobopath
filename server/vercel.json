@@ -15,5 +15,11 @@
     "deploymentEnabled": {
       "ccr-2f60d668-jm88sv": false
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/daily",
+      "schedule": "0 6 * * *"
+    }
+  ]
 }
