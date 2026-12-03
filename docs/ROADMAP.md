@@ -279,7 +279,7 @@ unlocks rules-based categorisation — none of which requires a partner.
 | # | Item | Why | Effort |
 |---|---|---|---|
 | 4.1 | **Reporting expansion** — cash flow, MoM/YoY, savings rate, income sources, merchant breakdown, budget-vs-actual | Reports are the reason users return monthly | **L** |
-| 4.2 | **Insight banners** — deterministic anomaly detection over 6-month averages | Feels intelligent at zero cost | **M** |
+| 4.2 ✅ | **Insight banners** — *shipped: up to 4 dashboard notes from the person's own numbers (no AI): over/near budget, monthly bills due in 2 days, category spending well above or below the usual for this point in the month (last 3 months), an unusually big payment this week, money in; each can be dismissed* | Feels intelligent at zero cost | **M** |
 | 4.3 | **Forecasting / what-if** — projected month-end and cash-flow calendar | PocketSmith's differentiator | **L** |
 | 4.4 | **Tax-ready export** — categorised annual statement | Practical value, especially for freelancers | **S** |
 
