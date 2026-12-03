@@ -1,13 +1,12 @@
 import { NavLink } from "react-router-dom";
-import { IconOverview, IconTransactions, IconWallet, IconSparkle, IconUser } from "./icons";
+import { IconOverview, IconTransactions, IconWallet, IconUser } from "./icons";
 
-// Floating tab bar on phones: the five places people go most. The full menu
+// Floating tab bar on phones: the four places people go most. The full menu
 // (☰) is still there for everything else.
 const TABS = [
   { to: "/", label: "Home", Icon: IconOverview, end: true },
   { to: "/transactions", label: "Activity", Icon: IconTransactions },
   { to: "/accounts", label: "Accounts", Icon: IconWallet },
-  { label: "Ask", Icon: IconSparkle, action: "assistant" },
   { to: "/settings", label: "Me", Icon: IconUser },
 ];
 

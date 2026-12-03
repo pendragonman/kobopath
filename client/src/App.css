@@ -4165,9 +4165,12 @@ tr.is-selected td { background: var(--accent-bg); }
   .bottom-tab.is-active span { display: inline; }
   .bottom-tab:active { transform: scale(0.95); }
   .content { padding-bottom: 110px; }
-  /* The bar has the assistant; the round button would overlap it. */
-  .assistant-fab { display: none; }
-  .assistant-panel { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
+  /* The assistant keeps its own floating button, sitting just above the bar. */
+  .assistant-fab { right: 16px; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); width: 54px; height: 54px; }
+  .assistant-panel {
+    bottom: calc(152px + env(safe-area-inset-bottom, 0px));
+    height: min(600px, calc(100dvh - 230px));
+  }
 }
 @keyframes bar-in { from { opacity: 0; transform: translate(-50%, 20px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @media (prefers-reduced-motion: reduce) { .bottom-nav { animation: none; } }
@@ -4181,8 +4184,9 @@ tr.is-selected td { background: var(--accent-bg); }
 .acct-strip {
   display: flex;
   gap: 12px;
-  margin: 0 -20px 16px;
-  padding: 2px 20px 6px;
+  /* Room around the cards so the chosen card's glow isn't cut off square. */
+  margin: -10px -20px 0;
+  padding: 10px 20px 26px;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
@@ -4207,7 +4211,7 @@ tr.is-selected td { background: var(--accent-bg); }
   transition: transform 0.2s ease, background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
 .acct-card:active { transform: scale(0.97); }
-.acct-card.is-on { background: var(--acct-on); border-color: transparent; color: #99f6e4; box-shadow: 0 10px 26px rgba(13, 148, 136, 0.25); }
+.acct-card.is-on { background: var(--acct-on); border-color: transparent; color: #99f6e4; box-shadow: 0 8px 18px -4px rgba(13, 148, 136, 0.35); }
 .acct-card-name { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
 .acct-logo { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 8px; color: #fff; font-size: 12px; font-weight: 800; }
 .acct-card-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 14px; color: var(--text-h); }
