@@ -21,6 +21,20 @@ function emptyForm() {
   };
 }
 
+// The clean payee name, with the bank's original description underneath.
+function Payee({ t }) {
+  if (!t.description) return "—";
+  if (!t.merchant || t.merchant === t.description) return t.description;
+  return (
+    <span className="payee">
+      <strong>{t.merchant}</strong>
+      <span className="tx-raw" title={t.description}>
+        {t.description}
+      </span>
+    </span>
+  );
+}
+
 function Transactions() {
   const { user } = useAuth();
   const { notify } = useToast();
@@ -446,7 +460,9 @@ function Transactions() {
                     t.category
                   )}
                 </td>
-                <td>{t.description || "—"}</td>
+                <td>
+                  <Payee t={t} />
+                </td>
                 {accounts.length > 0 && <td>{accountLabel(t)}</td>}
                 <td className={t.type === "INCOME" ? "amount-positive" : "amount-negative"}>
                   {money(t)}
@@ -510,7 +526,10 @@ function Transactions() {
                   />
                 )}
                 <div>
-                  <div className="tx-card-desc">{t.description || t.category}</div>
+                  <div className="tx-card-desc">{t.merchant || t.description || t.category}</div>
+                  {t.merchant && t.description && t.merchant !== t.description && (
+                    <div className="tx-raw" title={t.description}>{t.description}</div>
+                  )}
                   <div className="tx-card-meta">
                     {t.transferGroupId ? (
                       <span className="badge badge-transfer">Transfer</span>

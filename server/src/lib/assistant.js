@@ -6,6 +6,7 @@ import { AiError, isOutOfCredit } from "./ai.js";
 import { BASE_CURRENCY, rateFor } from "./fx.js";
 import { safeToSpendFor } from "../routes/recurring.js";
 import { buildProposal, ProposalError } from "./proposals.js";
+import { merchantName } from "./merchant.js";
 
 // The AI money assistant (roadmap 7.3): answers questions about the signed-in
 // user's own money. Claude doesn't get a dump of the account; it calls the
@@ -263,6 +264,7 @@ async function runTool(userId, name, input = {}) {
         transactions: rows.map((t) => ({
           id: t.id,
           date: iso(t.date),
+          payee: merchantName(t.description),
           description: t.description,
           category: t.category,
           type: t.type,

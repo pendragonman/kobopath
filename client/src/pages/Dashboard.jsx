@@ -375,7 +375,7 @@ function Dashboard() {
                   )}
                 </span>
                 <div className="activity-desc">
-                  <strong>{t.description || t.category}</strong>
+                  <strong>{t.merchant || t.description || t.category}</strong>
                   <span>
                     {t.category} · {t.date.slice(0, 10)}
                   </span>

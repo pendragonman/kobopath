@@ -10,6 +10,7 @@ import { isDemoEmail } from "../lib/demo.js";
 import { isMissingTable } from "../lib/categories.js";
 import PostalMime from "postal-mime";
 import { processAlert, pasteId } from "../lib/alertImport.js";
+import { merchantName } from "../lib/merchant.js";
 
 // Bank alerts (roadmap 1.8): forward your bank's alert emails to a private
 // address and each one becomes a transaction; or paste an alert (SMS/email).
@@ -51,6 +52,7 @@ const present = (a) => ({
   amount: a.amount === null ? null : Number(a.amount),
   type: a.type,
   description: a.description,
+  merchant: merchantName(a.description),
   date: a.date,
   createdAt: a.createdAt,
   transactionId: a.transactionId,
