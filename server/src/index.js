@@ -12,6 +12,7 @@ import aiRoutes from "./routes/ai.js";
 import fxRoutes from "./routes/fx.js";
 import { alertsRouter, inboundRouter } from "./routes/alerts.js";
 import supportRoutes from "./routes/support.js";
+import { notificationsRouter, cronRouter } from "./routes/notifications.js";
 import importRoutes from "./routes/imports.js";
 import budgetRoutes from "./routes/budgets.js";
 import goalRoutes from "./routes/goals.js";
@@ -78,6 +79,8 @@ app.use("/api/import", importRoutes);
 app.use("/api/budgets", budgetRoutes);
 app.use("/api/goals", goalRoutes);
 app.use("/api/reports", reportRoutes);
+app.use("/api/notifications", notificationsRouter);
+app.use("/api/cron", cronRouter);
 
 app.use((err, req, res, next) => {
   console.error(err);

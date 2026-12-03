@@ -76,4 +76,18 @@ export async function sendSupportMessage({ name, email, topic, message, userId }
   });
 }
 
+// A KoboPath email to one person (weekly summary, bill reminder).
+export async function sendUserEmail({ to, subject, text, html, unsubscribeUrl }) {
+  await transporter.sendMail({
+    from: `"KoboPath" <${process.env.GMAIL_USER}>`,
+    to,
+    subject,
+    text,
+    html,
+    headers: unsubscribeUrl
+      ? { "List-Unsubscribe": `<${unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }
+      : undefined,
+  });
+}
+
 export default transporter;

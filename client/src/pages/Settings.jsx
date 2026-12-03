@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
@@ -26,6 +26,7 @@ import {
   IconLock,
   IconPhone,
   IconBell,
+  IconMail,
 } from "../components/icons";
 
 const CURRENCIES = [
@@ -343,6 +344,75 @@ function PhoneCard() {
   );
 }
 
+// Weekly summary and bill reminder emails.
+function EmailsCard({ prefs, setPrefs, email }) {
+  const { notify } = useToast();
+  const [saving, setSaving] = useState(null);
+  const [sending, setSending] = useState(false);
+
+  async function toggle(key) {
+    const next = !prefs[key];
+    setSaving(key);
+    setPrefs((p) => ({ ...p, [key]: next }));
+    try {
+      const res = await api.put("/notifications/prefs", { [key]: next });
+      setPrefs((p) => ({ ...p, ...res.data }));
+    } catch (err) {
+      setPrefs((p) => ({ ...p, [key]: !next }));
+      notify(err.response?.data?.error || "Couldn’t save that. Try again.", "error");
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function sendNow() {
+    setSending(true);
+    try {
+      const res = await api.post("/notifications/preview");
+      notify(`Sent to ${res.data.to}. Check your inbox (and spam).`);
+    } catch (err) {
+      notify(err.response?.data?.error || "Couldn’t send it. Try again.", "error");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const options = [
+    { key: "weekly", title: "Weekly summary", text: "Every Monday morning: what you spent, where it went, your budgets and the week’s bills." },
+    { key: "bills", title: "Bill reminders", text: "A day or two before a regular bill (rent, DSTV, data…) is due." },
+  ];
+
+  return (
+    <section className="panel settings-card">
+      <SectionHead Icon={IconMail} title="Emails">
+        Sent to <strong>{email}</strong>.
+      </SectionHead>
+      {options.map(({ key, title, text }) => (
+        <label className="email-pref" key={key}>
+          <span className="email-pref-text">
+            <strong>{title}</strong>
+            <span>{text}</span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            className="switch"
+            checked={Boolean(prefs[key])}
+            disabled={saving === key || !prefs.available}
+            onChange={() => toggle(key)}
+          />
+        </label>
+      ))}
+      {!prefs.available && <p className="settings-hint">Email settings are being set up. Check back in a few minutes.</p>}
+      <div className="settings-actions">
+        <button type="button" className="btn btn-secondary" onClick={sendNow} disabled={sending}>
+          {sending ? "Sending…" : "Send me this week’s summary now"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function Settings() {
   const { user, updateUser, logout } = useAuth();
   const { theme, setTheme } = useTheme();
@@ -356,7 +426,17 @@ function Settings() {
   const [exporting, setExporting] = useState(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const { resetHidden, hiddenCount } = useInsights();
-  const [openRow, setOpenRow] = useState(null);
+  const [searchParams] = useSearchParams();
+  // Links in emails open straight to the right row (?open=emails).
+  const [openRow, setOpenRow] = useState(() => searchParams.get("open") || null);
+  const [emailPrefs, setEmailPrefs] = useState(null);
+  useEffect(() => {
+    if (user?.demo) return;
+    api
+      .get("/notifications/prefs")
+      .then((res) => setEmailPrefs(res.data))
+      .catch(() => setEmailPrefs(false));
+  }, [user?.demo]);
   const rowProps = { openRow, setOpenRow };
 
   useEffect(() => {
@@ -496,6 +576,25 @@ function Settings() {
 
       <p className="list-group-title">App</p>
       <div className="list-group settings-list">
+        {!user?.demo && emailPrefs && (
+          <Row
+            id="emails"
+            {...rowProps}
+            Icon={IconMail}
+            title="Emails"
+            sub={
+              emailPrefs.weekly && emailPrefs.bills
+                ? "Weekly summary and bill reminders"
+                : emailPrefs.weekly
+                  ? "Weekly summary only"
+                  : emailPrefs.bills
+                    ? "Bill reminders only"
+                    : "Off"
+            }
+          >
+            <EmailsCard prefs={emailPrefs} setPrefs={setEmailPrefs} email={user?.email} />
+          </Row>
+        )}
         <Row
           id="appearance"
           {...rowProps}
