@@ -3814,3 +3814,18 @@ tr.is-selected td { background: var(--accent-bg); }
   color: var(--text-h);
   font-size: 15px;
 }
+
+/* Clean payee name with the bank's original wording underneath */
+.payee { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tx-raw {
+  display: block;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--text);
+  opacity: 0.75;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tx-card-top > div { min-width: 0; }
+.tx-card-top > span { white-space: nowrap; flex-shrink: 0; }

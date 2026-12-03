@@ -3,6 +3,11 @@ import { z } from "zod";
 import prisma from "../lib/prisma.js";
 import requireAuth from "../middleware/auth.js";
 import asyncHandler from "../lib/asyncHandler.js";
+import { merchantName } from "../lib/merchant.js";
+
+// Each transaction also carries a clean payee name for display; the
+// description itself is never changed.
+const withMerchant = (t) => ({ ...t, merchant: merchantName(t.description) });
 
 const router = Router();
 router.use(requireAuth);
@@ -75,7 +80,7 @@ router.get(
       prisma.transaction.count({ where }),
     ]);
 
-    res.json({ items, total, page, pageSize });
+    res.json({ items: items.map(withMerchant), total, page, pageSize });
   })
 );
 
@@ -91,13 +96,14 @@ router.get(
 
     const cell = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
 
-    const header = "Date,Type,Category,Description,Account,Amount\n";
+    const header = "Date,Type,Category,Payee,Description,Account,Amount\n";
     const rows = items
       .map((t) =>
         [
           t.date.toISOString().slice(0, 10),
           t.type,
           cell(t.category),
+          cell(merchantName(t.description) || ""),
           cell(t.description),
           cell(t.account?.name || ""),
           t.amount,
@@ -142,7 +148,7 @@ router.post(
       include: { account: { select: { id: true, name: true } } },
     });
 
-    res.status(201).json({ transaction });
+    res.status(201).json({ transaction: withMerchant(transaction) });
   })
 );
 
@@ -232,7 +238,7 @@ router.put(
       include: { account: { select: { id: true, name: true } } },
     });
 
-    res.json({ transaction });
+    res.json({ transaction: withMerchant(transaction) });
   })
 );
 

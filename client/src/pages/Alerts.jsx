@@ -445,7 +445,7 @@ function Alerts() {
                   return (
                     <li key={a.id} className="alerts-item">
                       <div className="alerts-item-main">
-                        <strong>{a.description || a.subject || "Bank alert"}</strong>
+                        <strong title={a.description || undefined}>{a.merchant || a.description || a.subject || "Bank alert"}</strong>
                         <span className="muted small">
                           {a.source === "email" ? "Email" : a.source === "sms" ? "SMS" : a.source === "notification" ? "App notification" : "Pasted"} ·{" "}
                           {new Date(a.date || a.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
