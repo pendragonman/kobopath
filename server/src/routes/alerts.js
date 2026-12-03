@@ -84,6 +84,7 @@ alertsRouter.get(
         // gmailCode holds either Gmail's numeric code or its confirmation link.
         gmailCode: fresh && !isLink(inbound.gmailCode) ? inbound.gmailCode : null,
         gmailLink: fresh && isLink(inbound.gmailCode) ? inbound.gmailCode : null,
+        device: demo ? { connected: false } : presentDevice(await deviceLinkFor(req.userId)),
         // A forwarded alert has arrived, so Gmail forwarding is set up.
         emailWorking: demo ? false : (await prisma.bankAlert.count({ where: { userId: req.userId, source: "email" } })) > 0,
         recent: recent.map(present),
@@ -192,6 +193,58 @@ alertsRouter.post(
   })
 );
 
+// ---- The phone's connection status ----------------------------------------
+
+const STALE_MS = 48 * 60 * 60 * 1000;
+
+async function deviceLinkFor(userId) {
+  try {
+    return await prisma.deviceLink.findUnique({ where: { userId } });
+  } catch (err) {
+    if (isMissingTable(err)) return null;
+    throw err;
+  }
+}
+
+// Disconnects the current phone (its key stops working) and returns the link.
+async function bumpDevice(userId) {
+  try {
+    return await prisma.deviceLink.upsert({
+      where: { userId },
+      create: { userId, version: 1 },
+      update: { version: { increment: 1 }, connected: false, disconnectedAt: new Date() },
+    });
+  } catch (err) {
+    if (isMissingTable(err)) return null;
+    throw err;
+  }
+}
+
+function presentDevice(link) {
+  if (!link) return { connected: false };
+  const seen = link.lastSeenAt ? new Date(link.lastSeenAt).getTime() : 0;
+  return {
+    connected: link.connected,
+    // Connected, but the app hasn't checked in for two days (uninstalled, phone off…).
+    quiet: link.connected && Date.now() - seen > STALE_MS,
+    model: link.model,
+    appVersion: link.appVersion,
+    smsAllowed: link.smsAllowed,
+    notificationsAllowed: link.notificationsAllowed,
+    connectedAt: link.connectedAt,
+    lastSeenAt: link.lastSeenAt,
+    disconnectedAt: link.disconnectedAt,
+  };
+}
+
+alertsRouter.post(
+  "/device/disconnect",
+  asyncHandler(async (req, res) => {
+    const link = await bumpDevice(req.userId);
+    res.json({ device: presentDevice(link) });
+  })
+);
+
 // The Android app's token: it can only send SMS alerts (POST /api/inbound/sms),
 // lasts a year, and stops working when the user makes a new alerts address
 // ("Disconnect"), because it carries that address's token.
@@ -202,7 +255,10 @@ alertsRouter.post(
     if (isDemoEmail(user?.email)) return res.status(403).json({ error: "The Android app works with your own account, not the demo." });
     try {
       const inbound = await getOrCreateInbound(req.userId);
-      const token = jwt.sign({ userId: req.userId, scope: "sms", a: inbound.token }, process.env.JWT_SECRET, { expiresIn: "365d" });
+      // A new key replaces any phone connected before (one phone at a time).
+      const link = await bumpDevice(req.userId);
+      const claims = { userId: req.userId, scope: "sms", a: inbound.token, ...(link ? { v: link.version } : {}) };
+      const token = jwt.sign(claims, process.env.JWT_SECRET, { expiresIn: "365d" });
       const api = `${req.protocol}://${req.get("host")}/api`;
       res.json({ token, api, name: String(user?.name || "").split(/\s+/)[0] || "you" });
     } catch (err) {
@@ -353,8 +409,70 @@ async function deviceUser(req) {
   }
   if (payload.scope !== "sms" || !payload.userId || !payload.a) return null;
   const inbound = await prisma.inboundAddress.findUnique({ where: { userId: payload.userId } });
-  return inbound && inbound.token === payload.a ? inbound : null;
+  if (!inbound || inbound.token !== payload.a) return null;
+  // Keys made after phone status existed carry a version; an older version
+  // means this phone was disconnected or replaced.
+  if (payload.v !== undefined) {
+    const link = await deviceLinkFor(payload.userId);
+    if (link && link.version !== payload.v) return null;
+  }
+  return inbound;
 }
+
+async function touchDevice(userId, data = {}) {
+  try {
+    const now = new Date();
+    const link = await prisma.deviceLink.findUnique({ where: { userId } });
+    await prisma.deviceLink.upsert({
+      where: { userId },
+      create: { userId, connected: true, connectedAt: now, lastSeenAt: now, ...data },
+      update: { connected: true, lastSeenAt: now, ...(link?.connected ? {} : { connectedAt: now }), ...data },
+    });
+  } catch (err) {
+    if (!isMissingTable(err)) console.error("Phone status not saved:", err.message);
+  }
+}
+
+const helloSchema = z.object({
+  model: z.string().trim().max(60).optional(),
+  appVersion: z.string().trim().max(20).optional(),
+  smsAllowed: z.boolean().optional(),
+  notificationsAllowed: z.boolean().optional(),
+});
+
+// The app checks in: on connecting, when opened, and twice a day.
+inboundRouter.post(
+  "/device/hello",
+  smsLimiter,
+  express.json({ limit: "10kb" }),
+  asyncHandler(async (req, res) => {
+    let inbound;
+    try {
+      inbound = await deviceUser(req);
+    } catch (err) {
+      return notReady(res, err);
+    }
+    if (!inbound) return res.status(401).json({ error: "This phone is no longer connected. Connect it again from KoboPath." });
+    const parsed = helloSchema.safeParse(req.body || {});
+    await touchDevice(inbound.userId, parsed.success ? parsed.data : {});
+    res.json({ ok: true });
+  })
+);
+
+// The app was disconnected on the phone.
+inboundRouter.post(
+  "/device/bye",
+  asyncHandler(async (req, res) => {
+    let inbound;
+    try {
+      inbound = await deviceUser(req);
+    } catch (err) {
+      return notReady(res, err);
+    }
+    if (inbound) await bumpDevice(inbound.userId);
+    res.json({ ok: true });
+  })
+);
 
 inboundRouter.post(
   "/sms",
@@ -370,6 +488,7 @@ inboundRouter.post(
     if (!inbound) return res.status(401).json({ error: "This phone is no longer connected. Connect it again from KoboPath." });
     const parsed = smsSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: "Nothing to add" });
+    await touchDevice(inbound.userId);
 
     const results = [];
     for (const message of parsed.data.messages) {

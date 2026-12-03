@@ -57,6 +57,11 @@ class MainActivity : Activity() {
         super.onResume()
         render()
         checkForUpdate()
+        // Let the website know it's connected, and with which permissions.
+        if (store.connected) {
+            CheckIn.schedule(this)
+            CheckIn.now(this) { runOnUiThread { render() } }
+        }
     }
 
     // A newer version on KoboPath's download page, if there is one.
@@ -109,6 +114,8 @@ class MainActivity : Activity() {
                 store.api = api
                 store.name = name
                 Toast.makeText(this, "Connected", Toast.LENGTH_SHORT).show()
+                CheckIn.schedule(this)
+                CheckIn.now(this) { runOnUiThread { render() } }
                 render()
                 if (!hasSmsPermission()) askForPermissions()
             }
@@ -131,6 +138,7 @@ class MainActivity : Activity() {
         if (requestCode == REQUEST_PERMISSIONS) {
             if (!hasSmsPermission()) blockedHint = true
             render()
+            CheckIn.now(this)
         }
     }
 
@@ -225,7 +233,7 @@ class MainActivity : Activity() {
                 AlertDialog.Builder(this)
                     .setTitle("Disconnect?")
                     .setMessage("Bank SMS will stop being added until you connect again.")
-                    .setPositiveButton("Disconnect") { _, _ -> store.disconnect(); render() }
+                    .setPositiveButton("Disconnect") { _, _ -> CheckIn.bye(this) { runOnUiThread { render() } } }
                     .setNegativeButton("Cancel", null)
                     .show()
             })

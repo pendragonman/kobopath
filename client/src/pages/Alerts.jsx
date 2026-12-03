@@ -21,10 +21,103 @@ const isAndroid = () => /android/i.test(navigator.userAgent);
 
 // Fully automatic on Android: the KoboPath app reads bank SMS as they arrive.
 // "Connect the app" hands it a key that can only add SMS alerts.
-function AndroidAppCard({ demo }) {
+const ago = (when) => {
+  if (!when) return "";
+  const mins = Math.round((Date.now() - new Date(when).getTime()) / 60000);
+  if (mins < 2) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  const days = Math.round(hours / 24);
+  return `${days} day${days === 1 ? "" : "s"} ago`;
+};
+
+// Live status of the phone running the app.
+function PhoneStatus({ device, onDisconnect, busy }) {
+  if (!device?.connected) {
+    return (
+      <div className="phone-status is-off">
+        <span className="phone-dot" aria-hidden="true" />
+        <div>
+          <strong>Not connected</strong>
+          {device?.disconnectedAt && <span className="muted small"> · disconnected {ago(device.disconnectedAt)}</span>}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className={`phone-status ${device.quiet ? "is-quiet" : "is-on"}`}>
+      <span className="phone-dot" aria-hidden="true" />
+      <div className="phone-status-body">
+        <strong>{device.quiet ? "Connected, but quiet" : "Connected"}</strong>
+        <span className="muted small">
+          {device.model || "Your phone"}
+          {device.appVersion ? ` · app ${device.appVersion}` : ""} · checked in {ago(device.lastSeenAt)}
+        </span>
+        <span className="phone-perms">
+          <span className={device.smsAllowed ? "ok" : "warn"}>{device.smsAllowed ? "✓" : "✕"} Bank SMS</span>
+          <span className={device.notificationsAllowed ? "ok" : "warn"}>{device.notificationsAllowed ? "✓" : "✕"} App notifications</span>
+        </span>
+        {device.quiet && (
+          <span className="small phone-warn">
+            The app hasn’t checked in for over 2 days. Open the KoboPath app on your phone; if it was
+            uninstalled, install and connect it again.
+          </span>
+        )}
+        {!device.smsAllowed && (
+          <span className="small phone-warn">Open the app and tap Allow so it can read bank SMS.</span>
+        )}
+      </div>
+      <button type="button" className="link-inline phone-disconnect" onClick={onDisconnect} disabled={busy}>
+        {busy ? "Disconnecting…" : "Disconnect"}
+      </button>
+    </div>
+  );
+}
+
+function AndroidAppCard({ demo, device, refresh }) {
   const { notify } = useToast();
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
+  const connected = Boolean(device?.connected);
+
+  // After "Connect the app", watch for the phone to check in (up to 2 minutes),
+  // and look again whenever the person comes back to this tab.
+  useEffect(() => {
+    if (!waiting) return undefined;
+    if (connected) {
+      setWaiting(false);
+      notify("Your phone is connected");
+      return undefined;
+    }
+    const started = Date.now();
+    const timer = setInterval(() => {
+      if (Date.now() - started > 2 * 60 * 1000) setWaiting(false);
+      else refresh();
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [waiting, connected, refresh, notify]);
+
+  useEffect(() => {
+    const onVisible = () => document.visibilityState === "visible" && refresh();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refresh]);
+
+  async function disconnect() {
+    setDisconnecting(true);
+    try {
+      await api.post("/alerts/device/disconnect");
+      notify("Phone disconnected");
+      refresh();
+    } catch (err) {
+      notify(err.response?.data?.error || "Couldn’t disconnect. Try again.", "error");
+    } finally {
+      setDisconnecting(false);
+    }
+  }
 
   async function prepare() {
     setBusy(true);
@@ -33,6 +126,7 @@ function AndroidAppCard({ demo }) {
       const params = new URLSearchParams({ token: res.data.token, api: res.data.api, name: res.data.name });
       const url = `kobopath://connect?${params}`;
       setLink(url);
+      setWaiting(true);
       window.location.href = url;
     } catch (err) {
       notify(err.response?.data?.error || "Couldn’t connect the app. Try again.", "error");
@@ -48,8 +142,31 @@ function AndroidAppCard({ demo }) {
         Every bank SMS is added the moment it arrives, with no tapping. Only bank alerts are sent; OTPs and
         personal messages never leave your phone.
       </p>
+      {!demo && <PhoneStatus device={device} onDisconnect={disconnect} busy={disconnecting} />}
+      {waiting && !connected && (
+        <p className="muted small phone-waiting">
+          <span className="alerts-waiting-dot" aria-hidden="true" /> Waiting for your phone… tap Connect in the app.
+        </p>
+      )}
       {demo ? (
         <p className="muted">The Android app works with your own account.</p>
+      ) : connected ? (
+        <details className="phone-again">
+          <summary>Install on another phone or connect again</summary>
+          <ol className="share-steps">
+            <li>
+              <a className="btn btn-secondary btn-small" href={APK_URL}>
+                Download for Android
+              </a>
+            </li>
+            <li>
+              <button type="button" className="btn btn-secondary btn-small" onClick={prepare} disabled={busy}>
+                {busy ? "Connecting…" : "Connect the app"}
+              </button>{" "}
+              <span className="muted small">This replaces the phone connected now.</span>
+            </li>
+          </ol>
+        </details>
       ) : (
         <ol className="share-steps">
           <li>
@@ -279,7 +396,7 @@ function Alerts() {
 
       {data && (
         <>
-          {!isIOS() && <AndroidAppCard demo={data.demo} />}
+          {!isIOS() && <AndroidAppCard demo={data.demo} device={data.device} refresh={load} />}
 
           <ShareCard />
 
