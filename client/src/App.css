@@ -2961,9 +2961,12 @@ html.theme-transition .segmented-option svg {
   transform: scale(0.95);
 }
 
-.assistant-fab.is-open {
-  transform: rotate(20deg);
-}
+/* A springy bounce each time it's tapped (two names so it replays). */
+.assistant-fab.is-open { animation: fab-bounce-a 0.5s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.assistant-fab.is-closed { animation: fab-bounce-b 0.5s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes fab-bounce-a { 0% { transform: scale(1); } 25% { transform: scale(0.82); } 60% { transform: scale(1.14); } 100% { transform: scale(1); } }
+@keyframes fab-bounce-b { 0% { transform: scale(1); } 25% { transform: scale(0.82); } 60% { transform: scale(1.14); } 100% { transform: scale(1); } }
+.assistant-panel:focus { outline: none; }
 
 .assistant-panel {
   position: fixed;
@@ -2979,13 +2982,18 @@ html.theme-transition .segmented-option svg {
   background: var(--bg-soft);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
   overflow: hidden;
-  animation: assistant-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-origin: bottom right;
+  animation: assistant-in 0.45s cubic-bezier(0.34, 1.45, 0.5, 1);
 }
 
+/* Springs out of the round button, overshooting a little before settling. */
 @keyframes assistant-in {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.98);
+    transform: translate(10px, 24px) scale(0.4);
+  }
+  40% {
+    opacity: 1;
   }
 }
 
@@ -3178,6 +3186,7 @@ html.theme-transition .segmented-option svg {
 
 @media (prefers-reduced-motion: reduce) {
   .assistant-panel,
+  .assistant-fab,
   .assistant-msg.is-typing span {
     animation: none;
   }
