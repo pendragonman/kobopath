@@ -50,7 +50,7 @@ function Transactions() {
   const [searchParams] = useSearchParams();
   const [filters, setFilters] = useState({
     type: "",
-    category: "",
+    category: searchParams.get("category") || "",
     search: "",
     from: "",
     to: "",

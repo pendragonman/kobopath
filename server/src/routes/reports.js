@@ -3,6 +3,8 @@ import prisma from "../lib/prisma.js";
 import requireAuth from "../middleware/auth.js";
 import asyncHandler from "../lib/asyncHandler.js";
 import { buildNetWorth } from "../lib/netWorth.js";
+import { buildInsights } from "../lib/insights.js";
+import { activeRecurringFor } from "./recurring.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -127,6 +129,40 @@ router.get(
         })
       : [];
     res.json(buildNetWorth(accounts, transactions, { months }));
+  })
+);
+
+// Short notes for the dashboard (see lib/insights.js).
+router.get(
+  "/insights",
+  asyncHandler(async (req, res) => {
+    const now = new Date();
+    const since = new Date(now.getFullYear(), now.getMonth() - 3, 1);
+    const month = now.getMonth() + 1;
+    const year = now.getFullYear();
+    const [txs, budgets, recurring] = await Promise.all([
+      prisma.transaction.findMany({
+        where: { userId: req.userId, transferGroupId: null, date: { gte: since } },
+        select: { id: true, date: true, type: true, amount: true, category: true, description: true },
+      }),
+      prisma.budget.findMany({ where: { userId: req.userId, month, year } }),
+      activeRecurringFor(req.userId).catch(() => []),
+    ]);
+    const monthStart = new Date(year, month - 1, 1);
+    const spentBy = new Map();
+    for (const t of txs) {
+      if (t.type === "EXPENSE" && new Date(t.date) >= monthStart) {
+        spentBy.set(t.category, (spentBy.get(t.category) || 0) + Number(t.amount));
+      }
+    }
+    res.json({
+      items: buildInsights({
+        txs,
+        budgets: budgets.map((b) => ({ category: b.category, limit: Number(b.limitAmount), spent: spentBy.get(b.category) || 0 })),
+        recurring,
+        today: now,
+      }),
+    });
   })
 );
 

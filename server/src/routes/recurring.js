@@ -82,6 +82,12 @@ async function balancesFor(userId) {
   return accounts.map((a) => ({ ...a, balance: Number(a.openingBalance) + (movement.get(a.id) || 0) }));
 }
 
+// Detected recurring payments the person hasn't dismissed (dashboard insights).
+export async function activeRecurringFor(userId) {
+  const [found, decisions] = await Promise.all([detectFor(userId), decisionsFor(userId)]);
+  return found.filter((item) => decisions.map.get(item.id) !== "DISMISSED");
+}
+
 // Exported so the money assistant can use the same figure.
 export async function safeToSpendFor(userId, today = new Date()) {
   const [accounts, found, decisions] = await Promise.all([balancesFor(userId), detectFor(userId), decisionsFor(userId)]);
