@@ -50,6 +50,7 @@ model User {
   recurring    RecurringDecision[]
   inbound      InboundAddress?
   bankLinks    BankLink[]
+  deviceLink   DeviceLink?
   alerts       BankAlert[]
 }
 
@@ -214,4 +215,23 @@ model BankAlert {
 
   @@unique([userId, messageId])
   @@index([userId, createdAt])
+}
+
+// The user's phone running the KoboPath Android app. The app checks in when
+// it connects, when it's opened and twice a day, so the website can show
+// whether it's connected. "version" is in the app's key: raising it
+// disconnects the phone.
+model DeviceLink {
+  id                   String    @id @default(uuid())
+  userId               String    @unique
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version              Int       @default(1)
+  connected            Boolean   @default(false)
+  model                String?
+  appVersion           String?
+  smsAllowed           Boolean   @default(false)
+  notificationsAllowed Boolean   @default(false)
+  connectedAt          DateTime?
+  lastSeenAt           DateTime?
+  disconnectedAt       DateTime?
 }
