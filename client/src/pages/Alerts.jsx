@@ -7,6 +7,7 @@ import Banner from "../components/Banner";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useToast } from "../components/Toast";
 import { canPromptInstall, isInstalled, isIOS, onInstallChange, promptInstall } from "../share";
+import { APK_URL, isAndroid } from "../android";
 import Loader from "../components/Loader";
 
 const STATUS = {
@@ -16,8 +17,6 @@ const STATUS = {
   failed: { label: "Couldn’t read", tone: "warn" },
 };
 
-const APK_URL = "https://github.com/pendragonman/kobopath/releases/download/android-latest/kobopath.apk";
-const isAndroid = () => /android/i.test(navigator.userAgent);
 
 // Fully automatic on Android: the KoboPath app reads bank SMS as they arrive.
 // "Connect the app" hands it a key that can only add SMS alerts.

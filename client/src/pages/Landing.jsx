@@ -9,9 +9,26 @@ import {
   IconReports,
   IconOverview,
 } from "../components/icons";
+import { APK_URL } from "../android";
 import "./landing.css";
 
 const SPARK_POINTS = "0,46 18,40 36,42 54,32 72,35 90,24 108,28 126,18 144,22 162,12 180,16 198,8";
+
+
+const IconDownload = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 4v11" />
+    <path d="m7 10 5 5 5-5" />
+    <path d="M5 20h14" />
+  </svg>
+);
+
+const IconShieldCheck = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6l-7-3Z" />
+    <path d="m9 12 2 2 4-4" />
+  </svg>
+);
 
 function Sparkline({ className = "" }) {
   return (
@@ -476,6 +493,7 @@ function Landing() {
         </a>
         <div className="lp-nav-right">
           <nav className="lp-nav-links" aria-label="Landing">
+            <a href="#how">How it works</a>
             <a href="#features">Features</a>
             <a href="#preview">Dashboard</a>
             <a href="#contact">Contact</a>
@@ -503,8 +521,14 @@ function Landing() {
 
           {menuOpen && (
             <nav id="lp-mobile-menu" className="lp-mobile-menu" aria-label="Landing mobile">
+              <a href="#how" onClick={() => setMenuOpen(false)}>
+                How it works
+              </a>
               <a href="#features" onClick={() => setMenuOpen(false)}>
                 Features
+              </a>
+              <a href={APK_URL} onClick={() => setMenuOpen(false)}>
+                Android app
               </a>
               <a href="#preview" onClick={() => setMenuOpen(false)}>
                 Dashboard
@@ -531,13 +555,14 @@ function Landing() {
               </span>
             ))}
 
-            <span className="lp-pill">Personal finance, finally legible</span>
+            <span className="lp-pill">Automatic · No bank logins</span>
             <h1 id="lp-hero-title" className="lp-hero-title">
               Every naira, <span className="lp-hl">accounted</span> for.
             </h1>
             <p className="lp-hero-sub">
-              Income, spending, budgets and savings goals in one calm dashboard. No spreadsheets,
-              no surprises, no guessing where the money went.
+              KoboPath records your transactions for you from your bank SMS, bank app
+              notifications and alert emails. No bank logins, no typing. Then it shows what’s
+              safe to spend until payday.
             </p>
             <div className="lp-cta-row">
               <Link className="lp-btn lp-btn-primary lp-btn-lg" to="/signup">
@@ -556,6 +581,56 @@ function Landing() {
           </div>
 
           <DashboardPreview onDemo={openDemo} demoBusy={demoBusy} demoError={demoError} />
+        </section>
+
+        <section className="lp-how" id="how" aria-labelledby="lp-how-title">
+          <div className="lp-section-head">
+            <span className="lp-eyebrow">How it works</span>
+            <h2 id="lp-how-title" className="lp-h2">
+              Your bank already tells you. KoboPath writes it down.
+            </h2>
+            <p className="lp-section-sub">
+              Every debit and credit alert your bank sends becomes a transaction, sorted into a
+              category, without you typing a thing.
+            </p>
+          </div>
+
+          <ol className="lp-steps">
+            <li className="lp-step">
+              <span className="lp-step-num">1</span>
+              <h3>Bank SMS &amp; app notifications</h3>
+              <p>
+                The free Android app reads alerts from your bank’s SMS and its app
+                notifications (OPay, Moniepoint, GTBank and more) the moment they arrive.
+              </p>
+              <a className="lp-btn lp-btn-primary lp-step-btn" href={APK_URL}>
+                <IconDownload /> Download for Android
+              </a>
+              <span className="lp-step-note">Free · about 2 MB · open the file and tap Install</span>
+            </li>
+            <li className="lp-step">
+              <span className="lp-step-num">2</span>
+              <h3>Alert emails</h3>
+              <p>
+                Set up one Gmail filter and every alert email your bank sends is forwarded and
+                recorded. Works on iPhone and laptop too.
+              </p>
+            </li>
+            <li className="lp-step">
+              <span className="lp-step-num">3</span>
+              <h3>See where it went</h3>
+              <p>
+                Spending sorted by itself, bills spotted before they’re due, what’s safe to spend
+                each day, and a short summary in your inbox every Monday.
+              </p>
+            </li>
+          </ol>
+
+          <p className="lp-trust">
+            <IconShieldCheck /> We never ask for your bank login, PIN, BVN or card details.
+            KoboPath only reads the alerts your bank already sends you, and you can delete
+            everything at any time.
+          </p>
         </section>
 
         <section className="lp-features" id="features" aria-labelledby="lp-features-title">
@@ -603,7 +678,7 @@ function Landing() {
                 </div>
               </div>
               <h3>Spending, sorted by itself</h3>
-              <p>Rules categorise your transactions as they land, so the donut is already right when you open it.</p>
+              <p>Transactions from your bank alerts land already categorised, so the donut is right before you open the app.</p>
             </article>
 
             <article className="lp-card lp-span-3">
@@ -700,6 +775,7 @@ function Landing() {
           <span className="lp-footer-links">
             <Link to="/login">Log in</Link>
             <Link to="/signup">Sign up</Link>
+            <a href={APK_URL}>Android app</a>
             <Link to="/privacy">Privacy</Link>
             <Link to="/terms">Terms</Link>
           </span>
