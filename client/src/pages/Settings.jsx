@@ -10,6 +10,7 @@ import { themeOrigin } from "../themeOrigin";
 import Modal from "../components/Modal";
 import { useInsights } from "../context/InsightsContext";
 import { CONTACT_EMAIL } from "../legal";
+import { APK_URL } from "../android";
 import {
   IconUser,
   IconPalette,
@@ -339,6 +340,11 @@ function PhoneCard() {
         <Link className="btn btn-secondary" to="/alerts">
           {on ? "Manage" : "Set it up"}
         </Link>
+        {!on && (
+          <a className="btn btn-primary" href={APK_URL}>
+            Download for Android
+          </a>
+        )}
       </div>
     </section>
   );

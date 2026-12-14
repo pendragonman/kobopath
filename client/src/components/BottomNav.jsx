@@ -23,7 +23,55 @@ const GAP = 2;
 const TAB = 50;
 const OPEN_EXTRA = 60;
 
+// While the on-screen keyboard is up, the bar (and the AI button) step aside
+// so they never sit on top of the box being typed in. Phones only.
+const TYPING = 'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="range"]):not([type="file"]), textarea, select, [contenteditable="true"]';
+
+function useKeyboardOpen() {
+  useEffect(() => {
+    const touch = window.matchMedia?.("(pointer: coarse)").matches;
+    if (!touch) return undefined;
+    const root = document.documentElement;
+    let typing = false;
+    let timer = null;
+    const vv = window.visualViewport;
+    const update = () => {
+      // A much shorter visible area also means the keyboard is up.
+      const squeezed = vv ? vv.height < window.innerHeight * 0.75 : false;
+      root.classList.toggle("kb-open", typing || squeezed);
+    };
+    const onIn = (e) => {
+      if (!e.target.matches?.(TYPING)) return;
+      clearTimeout(timer);
+      typing = true;
+      update();
+      // Once the keyboard has slid up, bring the field into view above it.
+      const field = e.target;
+      setTimeout(() => field.scrollIntoView?.({ block: "center", behavior: "smooth" }), 300);
+    };
+    const onOut = (e) => {
+      if (!e.target.matches?.(TYPING)) return;
+      // A short wait so hopping between fields doesn't flash the bar.
+      timer = setTimeout(() => {
+        typing = Boolean(document.activeElement?.matches?.(TYPING));
+        update();
+      }, 150);
+    };
+    document.addEventListener("focusin", onIn);
+    document.addEventListener("focusout", onOut);
+    vv?.addEventListener("resize", update);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("focusin", onIn);
+      document.removeEventListener("focusout", onOut);
+      vv?.removeEventListener("resize", update);
+      root.classList.remove("kb-open");
+    };
+  }, []);
+}
+
 function BottomNav() {
+  useKeyboardOpen();
   const { pathname } = useLocation();
   const navRef = useRef(null);
   const [labelWidths, setLabelWidths] = useState(null);
