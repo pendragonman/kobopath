@@ -37,8 +37,9 @@ const FAQ = [
     a: (
       <>
         KoboPath recognises one payment reported by SMS, email and notification, but if two slip
-        through, open <Link to="/alerts">Bank alerts</Link> and tap Remove on one, or use Select on{" "}
-        <Link to="/transactions">Transactions</Link> to delete several at once.
+        through, open <Link to="/alerts">Bank alerts</Link>, tap the extra one and choose Remove payment.
+        To delete several at once, open <Link to="/transactions">Activity</Link>, tap the three dots, then
+        Select several.
       </>
     ),
   },
@@ -58,7 +59,7 @@ const FAQ = [
       <>
         Money in your everyday accounts (cash, bank, wallet) minus bills expected before your next
         income, divided by the days left. Savings, investments, cards and loans aren’t counted. Tap
-        “How is this worked out?” on the Dashboard to see the figures.
+        the three dots beside it on Home to see the figures.
       </>
     ),
   },

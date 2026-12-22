@@ -247,7 +247,7 @@ export async function renderBills(bills, user, links, safe) {
   if (safe?.hasAccounts && safe.available < total) {
     html += `<p style="margin:14px 0 0;padding:12px 14px;background:#fef2f2;border-radius:12px;font-size:14px;">Your everyday accounts have <strong>${esc(money(safe.available))}</strong>, which isn’t enough to cover ${bills.length === 1 ? "it" : "them"}.</p>`;
   }
-  html += `<p style="margin:12px 0 0;font-size:13px;color:#6b7280;">KoboPath spotted these from your past payments. If one is wrong, you can dismiss it on the Recurring page.</p>`;
+  html += `<p style="margin:12px 0 0;font-size:13px;color:#6b7280;">KoboPath spotted these from your past payments. If one is wrong, you can dismiss it on the Bills page.</p>`;
 
   const text = [
     `Hi ${first}, ${bills.length === 1 ? "a bill is" : "some bills are"} due soon:`,

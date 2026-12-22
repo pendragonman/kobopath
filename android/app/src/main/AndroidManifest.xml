@@ -29,6 +29,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="kobopath" android:host="connect" />
+                <!-- "Fix" on the Bank alerts page: just opens the app. -->
+                <data android:scheme="kobopath" android:host="open" />
             </intent-filter>
         </activity>
 

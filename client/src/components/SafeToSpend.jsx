@@ -4,6 +4,7 @@ import api from "../api";
 import { formatMoney } from "../format";
 import { InsightTicker } from "./InsightsUI";
 import Money from "./Money";
+import { IconGoals, IconMoneyIn, IconPlus, IconRepeat, IconTransactions } from "./icons";
 
 // The dashboard's headline: how much can be spent each day without
 // touching money that's needed for bills before the next income.
@@ -102,13 +103,13 @@ function SafeToSpend({ currency, savings = 0 }) {
 
       <div className="safe-tiles">
         <div className="safe-tile">
-          <span>🕒 Bills before {data.untilKind === "payday" ? "payday" : "month end"}</span>
+          <span><IconRepeat width={14} height={14} /> Bills to come</span>
           <strong>
             <Money amount={data.billsTotal} currency={currency} />
           </strong>
         </div>
         <div className="safe-tile">
-          <span>🎯 In savings goals</span>
+          <span><IconGoals width={14} height={14} /> In savings goals</span>
           <strong>
             <Money amount={savings || 0} currency={currency} />
           </strong>
@@ -117,13 +118,13 @@ function SafeToSpend({ currency, savings = 0 }) {
 
       <div className="safe-actions">
         <Link className="safe-action is-main" to="/transactions?new=expense">
-          ＋ Expense
+          <IconPlus width={16} height={16} /> Expense
         </Link>
         <Link className="safe-action" to="/transactions?new=income">
-          ↙ Income
+          <IconMoneyIn width={16} height={16} /> Income
         </Link>
         <Link className="safe-action" to="/accounts?transfer=1">
-          ⇄ Transfer
+          <IconTransactions width={16} height={16} /> Transfer
         </Link>
       </div>
 

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -31,6 +32,7 @@ object CheckIn {
             .put("appVersion", BuildConfig.VERSION_NAME)
             .put("smsAllowed", sms)
             .put("notificationsAllowed", notifications)
+            .put("batteryFree", context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName))
     }
 
     // Returns the HTTP status, or -1 when offline.

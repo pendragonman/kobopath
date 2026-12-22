@@ -34,7 +34,7 @@ const groups = [
   {
     title: "Overview",
     links: [
-      { to: "/", label: "Dashboard", end: true, Icon: IconOverview },
+      { to: "/", label: "Home", end: true, Icon: IconOverview },
       { to: "/accounts", label: "Accounts", Icon: IconWallet },
       { to: "/net-worth", label: "Net worth", Icon: IconTrend },
     ],
@@ -42,16 +42,16 @@ const groups = [
   {
     title: "Money in & out",
     links: [
-      { to: "/transactions", label: "Transactions", Icon: IconTransactions },
+      { to: "/transactions", label: "Activity", Icon: IconTransactions },
       { to: "/alerts", label: "Bank alerts", Icon: IconBell },
       { to: "/import", label: "Import", Icon: IconImport },
-      { to: "/recurring", label: "Recurring", Icon: IconRepeat },
     ],
   },
   {
     title: "Plan",
     links: [
       { to: "/budgets", label: "Budgets", Icon: IconBudget },
+      { to: "/recurring", label: "Bills", Icon: IconRepeat },
       { to: "/goals", label: "Goals", Icon: IconGoals },
       { to: "/categories", label: "Categories", Icon: IconTag },
       { to: "/reports", label: "Reports", Icon: IconReports },

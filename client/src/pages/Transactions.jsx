@@ -1,61 +1,80 @@
-import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
-import { formatMoney } from "../format";
+import { formatMoney, dayKey, dayName, monthRange, todayKey } from "../format";
 import { useCategories } from "../context/CategoriesContext";
 import Banner from "../components/Banner";
-import HomeCurrencyTag from "../components/HomeCurrencyTag";
 import Modal from "../components/Modal";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useToast } from "../components/Toast";
+import { ScreenHead, MenuSheet } from "../components/Screen";
+import { TxRow } from "../components/TxList";
+import { TxEditor, TxDelete } from "../components/TxEditor";
+import { IconCheck, IconDatabase, IconFilter, IconImport, IconMore, IconPlus, IconSearch, IconTag } from "../components/icons";
 
-function emptyForm() {
-  return {
-    type: "EXPENSE",
-    amount: "",
-    category: "",
-    description: "",
-    date: new Date().toISOString().slice(0, 10),
-    accountId: "",
-  };
+const PAGE_SIZE = 30;
+const NO_FILTERS = { type: "", category: "", search: "", from: "", to: "", accountId: "" };
+
+// Quick date ranges for the filter sheet.
+function ranges() {
+  const now = new Date();
+  const last = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const weekAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+  const two = (n) => String(n).padStart(2, "0");
+  return [
+    { label: "Last 7 days", from: `${weekAgo.getFullYear()}-${two(weekAgo.getMonth() + 1)}-${two(weekAgo.getDate())}`, to: todayKey() },
+    { label: "This month", ...monthRange(now.getMonth() + 1, now.getFullYear()) },
+    { label: "Last month", ...monthRange(last.getMonth() + 1, last.getFullYear()) },
+  ];
 }
 
-// The clean payee name, with the bank's original description underneath.
-function Payee({ t }) {
-  if (!t.description) return "—";
-  if (!t.merchant || t.merchant === t.description) return t.description;
-  return (
-    <span className="payee">
-      <strong>{t.merchant}</strong>
-      <span className="tx-raw" title={t.description}>
-        {t.description}
-      </span>
-    </span>
-  );
+const niceDate = (key) =>
+  new Date(`${key}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+function periodLabel({ from, to }) {
+  const known = ranges().find((r) => r.from === from && r.to === to);
+  if (known) return known.label;
+  if (from && to) return from === to ? niceDate(from) : `${niceDate(from)} – ${niceDate(to)}`;
+  return from ? `From ${niceDate(from)}` : `Until ${niceDate(to)}`;
 }
 
 function Transactions() {
   const { user } = useAuth();
   const { notify } = useToast();
   const currency = user?.currency || "NGN";
-  const { namesFor, allNames } = useCategories();
-
-  const [items, setItems] = useState([]);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const pageSize = 15;
-
-  // ?account=unassigned (from the Accounts page) opens with that filter.
+  const { allNames } = useCategories();
   const [searchParams] = useSearchParams();
-  const [filters, setFilters] = useState({
-    type: "",
+
+  const [items, setItems] = useState(null);
+  const [total, setTotal] = useState(0);
+  const [pages, setPages] = useState(1);
+  // Links from other pages open with their filter on: ?account=, ?category=,
+  // ?type=, ?from= and ?to=.
+  const [filters, setFilters] = useState(() => ({
+    ...NO_FILTERS,
+    type: searchParams.get("type") || "",
     category: searchParams.get("category") || "",
-    search: "",
-    from: "",
-    to: "",
+    from: searchParams.get("from") || "",
+    to: searchParams.get("to") || "",
     accountId: searchParams.get("account") || "",
-  });
+  }));
+  const [search, setSearch] = useState("");
+  const [searching, setSearching] = useState(false);
+  const searchRef = useRef(null);
+
+  const [accounts, setAccounts] = useState([]);
+  const [unassigned, setUnassigned] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
+
+  const [menu, setMenu] = useState(false);
+  const [filtering, setFiltering] = useState(false);
+  const [adding, setAdding] = useState(null); // "EXPENSE" or "INCOME"
+  const [editing, setEditing] = useState(null);
+  const [deleting, setDeleting] = useState(null);
 
   // Select several: move them to an account, or delete them.
   const [selecting, setSelecting] = useState(false);
@@ -63,75 +82,49 @@ function Transactions() {
   const [moveTo, setMoveTo] = useState("");
   const [bulkBusy, setBulkBusy] = useState("");
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
-  const [accounts, setAccounts] = useState([]);
-  const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [listError, setListError] = useState("");
 
-  const [showForm, setShowForm] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(emptyForm);
-  const [formError, setFormError] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  const [pendingDelete, setPendingDelete] = useState(null);
-  const [deleting, setDeleting] = useState(false);
-
-  function updateFilter(key, value) {
-    setFilters((f) => ({ ...f, [key]: value }));
-    setPage(1);
+  function change(patch) {
+    setFilters((f) => ({ ...f, ...patch }));
+    setPages(1);
   }
 
   // Debounced so typing in the search box doesn't fire a request per keystroke.
   useEffect(() => {
     const timer = setTimeout(() => {
       setFilters((f) => (f.search === search ? f : { ...f, search }));
-      setPage(1);
+      setPages((p) => (search ? 1 : p));
     }, 350);
     return () => clearTimeout(timer);
   }, [search]);
 
-  const [reloadKey, setReloadKey] = useState(0);
-
-  // The money assistant added, changed or deleted something: show it.
+  // An alert arrived, or the assistant changed something: show it.
   useEffect(() => {
-    const reload = () => setReloadKey((key) => key + 1);
     window.addEventListener("kobopath:transactions-changed", reload);
     return () => window.removeEventListener("kobopath:transactions-changed", reload);
   }, []);
 
+  // Everything shown so far is fetched together, so an edit or a new payment
+  // refreshes the list without jumping back to the top.
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    setListError("");
-
-    const params = { page, pageSize };
-    Object.entries(filters).forEach(([k, v]) => {
-      if (v) params[k] = v;
-    });
-
-    api
-      .get("/transactions", { params })
-      .then((res) => {
+    const params = Object.fromEntries(Object.entries(filters).filter(([, v]) => v));
+    Promise.all(
+      Array.from({ length: pages }, (_, i) => api.get("/transactions", { params: { ...params, page: i + 1, pageSize: PAGE_SIZE } }))
+    )
+      .then((results) => {
         if (cancelled) return;
-        setItems(res.data.items);
-        setTotal(res.data.total);
+        const byId = new Map(results.flatMap((r) => r.data.items).map((t) => [t.id, t]));
+        setItems([...byId.values()]);
+        setTotal(results[0].data.total);
+        setError("");
       })
-      .catch(() => {
-        if (!cancelled) {
-          setListError("We couldn’t load your transactions. Check your connection and try again.");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
+      .catch(() => !cancelled && setError("We couldn’t load your payments. Check your connection and try again."))
+      .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
-  }, [page, filters, reloadKey]);
-
-  const filtersActive = Object.values(filters).some(Boolean);
+  }, [pages, filters, reloadKey]);
 
   // The account picker is a convenience; the list still works without it.
   useEffect(() => {
@@ -139,21 +132,52 @@ function Transactions() {
     api
       .get("/accounts")
       .then((res) => {
-        if (!cancelled) setAccounts(res.data.items.filter((a) => !a.archived));
+        if (cancelled) return;
+        setAccounts(res.data.items.filter((a) => !a.archived));
+        setUnassigned(res.data.unassignedCount);
       })
-      .catch(() => {
-        if (!cancelled) setAccounts([]);
-      });
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
-  function toggleSelect(id) {
+  // Quick actions on Home: ?new=expense or ?new=income. Waits for the
+  // accounts, so the form can offer one.
+  const wantNew = searchParams.get("new");
+  const [openedFromLink, setOpenedFromLink] = useState(false);
+  useEffect(() => {
+    if (openedFromLink || !wantNew || items === null) return;
+    setOpenedFromLink(true);
+    setAdding(wantNew === "income" ? "INCOME" : "EXPENSE");
+  }, [wantNew, items, openedFromLink]);
+
+  const list = useMemo(() => items || [], [items]);
+  const hasMore = list.length < total;
+
+  // Payments by day. A day's total is only shown once all of it has loaded.
+  const days = useMemo(() => {
+    const byDay = new Map();
+    for (const t of list) {
+      const key = dayKey(t.date);
+      if (!byDay.has(key)) byDay.set(key, []);
+      byDay.get(key).push(t);
+    }
+    const groups = [...byDay].map(([key, txs]) => ({
+      key,
+      txs,
+      net: txs.reduce((sum, t) => (t.transferGroupId ? sum : sum + (t.type === "INCOME" ? 1 : -1) * Number(t.amount)), 0),
+      counted: txs.some((t) => !t.transferGroupId),
+    }));
+    if (hasMore && groups.length) groups[groups.length - 1].counted = false;
+    return groups;
+  }, [list, hasMore]);
+
+  function toggleSelect(t) {
     setSelected((current) => {
       const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (next.has(t.id)) next.delete(t.id);
+      else next.add(t.id);
       return next;
     });
   }
@@ -161,17 +185,10 @@ function Transactions() {
   function stopSelecting() {
     setSelecting(false);
     setSelected(new Set());
+    setMoveTo("");
   }
 
-  const allOnPageSelected = items.length > 0 && items.every((t) => selected.has(t.id));
-  function toggleAllOnPage() {
-    setSelected((current) => {
-      const next = new Set(current);
-      if (allOnPageSelected) items.forEach((t) => next.delete(t.id));
-      else items.forEach((t) => next.add(t.id));
-      return next;
-    });
-  }
+  const allSelected = list.length > 0 && list.every((t) => selected.has(t.id));
 
   async function bulk(action) {
     setBulkBusy(action);
@@ -182,15 +199,17 @@ function Transactions() {
         ...(action === "move" ? { accountId: moveTo === "none" ? null : moveTo } : {}),
       });
       const n = res.data.count;
+      const skipped = res.data.skippedTransfers;
       const account = accounts.find((a) => a.id === moveTo)?.name;
+      const payments = `${n} payment${n === 1 ? "" : "s"}`;
       notify(
         action === "delete"
-          ? `Deleted ${n} transaction${n === 1 ? "" : "s"}`
-          : `Moved ${n} transaction${n === 1 ? "" : "s"}${account ? ` to ${account}` : " out of their accounts"}${res.data.skippedTransfers ? ` (${res.data.skippedTransfers} transfer${res.data.skippedTransfers === 1 ? "" : "s"} left as they were)` : ""}`
+          ? `Deleted ${payments}`
+          : `Moved ${payments}${account ? ` to ${account}` : " out of their accounts"}${skipped ? ` (${skipped} transfer${skipped === 1 ? "" : "s"} left as they were)` : ""}`
       );
       setConfirmBulkDelete(false);
       stopSelecting();
-      setReloadKey((key) => key + 1);
+      reload();
     } catch (err) {
       notify(err.response?.data?.error || "Couldn’t do that. Try again.", "error");
     } finally {
@@ -198,140 +217,95 @@ function Transactions() {
     }
   }
 
-  function clearFilters() {
+  function clearAll() {
     setSearch("");
-    setFilters({ type: "", category: "", search: "", from: "", to: "", accountId: "" });
-    setPage(1);
+    setFilters(NO_FILTERS);
+    setPages(1);
   }
 
-  // Dashboard quick actions: /transactions?new=expense or ?new=income.
-  const wantNew = searchParams.get("new");
-  const [openedFromLink, setOpenedFromLink] = useState(false);
-  useEffect(() => {
-    if (openedFromLink || !wantNew || loading) return;
-    setOpenedFromLink(true);
-    openCreate(wantNew === "income" ? "INCOME" : "EXPENSE");
-  }, [wantNew, loading, openedFromLink]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  function openCreate(type) {
-    setEditingId(null);
-    const blank = { ...emptyForm(), ...(type === "INCOME" || type === "EXPENSE" ? { type } : {}) };
-    setForm({ ...blank, category: namesFor(blank.type)[0] || "Other", accountId: accounts[0]?.id || "" });
-    setFormError("");
-    setShowForm(true);
+  function toggleSearch() {
+    if (searching) setSearch("");
+    else setTimeout(() => searchRef.current?.focus(), 0);
+    setSearching((s) => !s);
   }
 
-  function openEdit(t) {
-    setEditingId(t.id);
-    setForm({
-      type: t.type,
-      amount: String(t.amount),
-      category: t.category,
-      description: t.description || "",
-      date: t.date.slice(0, 10),
-      accountId: t.accountId || "",
-    });
-    setFormError("");
-    setShowForm(true);
-  }
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setFormError("");
-    setSaving(true);
-    const payload = {
-      ...form,
-      amount: parseFloat(form.amount),
-      accountId: form.accountId || null,
-    };
-
-    try {
-      if (editingId) {
-        await api.put(`/transactions/${editingId}`, payload);
-        notify("Transaction updated");
-      } else {
-        await api.post("/transactions", payload);
-        notify("Transaction added");
-      }
-      setShowForm(false);
-      setReloadKey((k) => k + 1);
-    } catch (err) {
-      setFormError(err.response?.data?.error || "Something went wrong");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function confirmDelete() {
-    setDeleting(true);
-    try {
-      await api.delete(`/transactions/${pendingDelete.id}`);
-      notify(pendingDelete.transferGroupId ? "Transfer deleted" : "Transaction deleted");
-      setPendingDelete(null);
-      if (items.length === 1 && page > 1) setPage((p) => p - 1);
-      else setReloadKey((k) => k + 1);
-    } catch (err) {
-      notify(err.response?.data?.error || "Could not delete that transaction", "error");
-    } finally {
-      setDeleting(false);
-    }
-  }
-
-  async function handleExport() {
-    const params = {};
-    Object.entries(filters).forEach(([k, v]) => {
-      if (v) params[k] = v;
-    });
+  async function download() {
+    const params = Object.fromEntries(Object.entries(filters).filter(([, v]) => v));
     try {
       const res = await api.get("/transactions/export", { params, responseType: "blob" });
       const url = URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement("a");
       link.href = url;
-      link.download = `transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.download = `transactions-${todayKey()}.csv`;
       link.click();
       URL.revokeObjectURL(url);
-      notify("CSV downloaded");
+      notify("File downloaded");
     } catch {
-      notify("Export failed — try again", "error");
+      notify("Couldn’t download that. Try again.", "error");
     }
   }
 
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
-  const to = Math.min(page * pageSize, total);
-
-  const money = (t) => `${t.type === "INCOME" ? "+" : "-"}${formatMoney(t.amount, currency)}`;
-  const accountLabel = (t) => t.account?.name || (accounts.length ? "Unassigned" : "");
+  const accountName =
+    filters.accountId === "unassigned" ? "No account" : accounts.find((a) => a.id === filters.accountId)?.name || "One account";
+  // Filters set in the sheet show as chips that can be tapped away.
+  const extra = [
+    filters.category && { key: "category", label: filters.category, off: { category: "" } },
+    filters.accountId && { key: "account", label: accountName, off: { accountId: "" } },
+    (filters.from || filters.to) && { key: "period", label: periodLabel(filters), off: { from: "", to: "" } },
+  ].filter(Boolean);
+  const filtered = Object.values(filters).some(Boolean);
 
   return (
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">Transactions</h1>
-        <div className="page-header-actions">
-          <Link className="btn btn-secondary" to="/categories">
-            Categories
-          </Link>
-          <Link className="btn btn-secondary" to="/import">
-            Import CSV
-          </Link>
-          <button className="btn btn-secondary" onClick={handleExport}>
-            Export CSV
+    <div className="screen">
+      <ScreenHead
+        title="Activity"
+        actions={[
+          { label: searching ? "Close search" : "Search", Icon: IconSearch, onClick: toggleSearch, on: searching },
+          { label: "Filter", Icon: IconFilter, onClick: () => setFiltering(true), on: extra.length > 0 },
+          { label: "More", Icon: IconMore, onClick: () => setMenu(true) },
+          { label: "Add a payment", Icon: IconPlus, onClick: () => setAdding("EXPENSE"), main: true },
+        ]}
+      />
+
+      {searching && (
+        <input
+          ref={searchRef}
+          type="search"
+          className="search-box"
+          aria-label="Search payments"
+          placeholder="Search a name or description"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      )}
+
+      <div className="chip-row" role="group" aria-label="Show">
+        {extra.map((x) => (
+          <button key={x.key} type="button" className="chip is-filter" onClick={() => change(x.off)} aria-label={`Remove filter: ${x.label}`}>
+            {x.label} <span aria-hidden="true">✕</span>
           </button>
-          <button className={`btn ${selecting ? "btn-primary" : "btn-secondary"}`} onClick={selecting ? stopSelecting : () => setSelecting(true)}>
-            {selecting ? "Done" : "Select"}
+        ))}
+        {[["", "All"], ["EXPENSE", "Money out"], ["INCOME", "Money in"]].map(([value, label]) => (
+          <button key={label} type="button" className={`chip${filters.type === value ? " is-on" : ""}`} aria-pressed={filters.type === value} onClick={() => change({ type: value })}>
+            {label}
           </button>
-          <button className="btn btn-primary" onClick={openCreate}>
-            + Add transaction
+        ))}
+        {unassigned > 0 && !filters.accountId && (
+          <button type="button" className="chip" onClick={() => change({ accountId: "unassigned" })}>
+            No account ({unassigned})
           </button>
-        </div>
+        )}
       </div>
 
       {selecting && (
-        <div className="bulk-bar" role="region" aria-label="Selected transactions">
+        <div className="bulk-bar" role="region" aria-label="Selected payments">
           <div className="bulk-count">
             <strong>{selected.size}</strong> selected
-            <button type="button" className="link-inline" onClick={toggleAllOnPage} disabled={items.length === 0}>
-              {allOnPageSelected ? "Unselect this page" : "Select this page"}
+            <button type="button" className="link-inline" onClick={() => setSelected(allSelected ? new Set() : new Set(list.map((t) => t.id)))} disabled={!list.length}>
+              {allSelected ? "Unselect all" : "Select all shown"}
+            </button>
+            <button type="button" className="link-inline" onClick={stopSelecting}>
+              Done
             </button>
           </div>
           <div className="bulk-actions">
@@ -339,7 +313,7 @@ function Transactions() {
               <>
                 <select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} aria-label="Move to account">
                   <option value="">Move to…</option>
-                  {accounts.filter((a) => !a.archived).map((a) => (
+                  {accounts.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.name}
                     </option>
@@ -358,370 +332,171 @@ function Transactions() {
         </div>
       )}
 
-      <Banner>{listError}</Banner>
+      <Banner>{error}</Banner>
 
-      <div className="filters">
-        <select
-          aria-label="Filter by type"
-          value={filters.type}
-          onChange={(e) => updateFilter("type", e.target.value)}
-        >
-          <option value="">All types</option>
-          <option value="INCOME">Income</option>
-          <option value="EXPENSE">Expense</option>
-        </select>
-
-        <select
-          aria-label="Filter by category"
-          value={filters.category}
-          onChange={(e) => updateFilter("category", e.target.value)}
-        >
-          <option value="">All categories</option>
-          {allNames.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
+      {items === null && !error && (
+        <ul className="list-group" aria-label="Loading">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <li className="list-row" key={i}>
+              <span className="skeleton" style={{ width: "100%", height: 40 }} />
+            </li>
           ))}
-        </select>
-
-        {accounts.length > 0 && (
-          <select
-            aria-label="Filter by account"
-            value={filters.accountId}
-            onChange={(e) => updateFilter("accountId", e.target.value)}
-          >
-            <option value="">All accounts</option>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-            <option value="unassigned">Unassigned</option>
-          </select>
-        )}
-
-        <input
-          type="date"
-          aria-label="From date"
-          value={filters.from}
-          onChange={(e) => updateFilter("from", e.target.value)}
-        />
-        <input
-          type="date"
-          aria-label="To date"
-          value={filters.to}
-          onChange={(e) => updateFilter("to", e.target.value)}
-        />
-
-        <input
-          type="text"
-          aria-label="Search descriptions"
-          placeholder="Search description…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-
-        {filtersActive && (
-          <button type="button" className="btn btn-secondary" onClick={clearFilters}>
-            Clear filters
-          </button>
-        )}
-      </div>
-
-      {items.length > 0 && (
-        <p className="muted" style={{ marginBottom: 12 }}>
-          Showing {from}–{to} of {total}
-        </p>
+        </ul>
       )}
 
-      <div className="table-wrap has-mobile-cards">
-        <table className="table">
-          <thead>
-            <tr>
-              {selecting && (
-                <th scope="col">
-                  <input type="checkbox" aria-label="Select this page" checked={allOnPageSelected} onChange={toggleAllOnPage} />
-                </th>
-              )}
-              <th scope="col">Date</th>
-              <th scope="col">Category</th>
-              <th scope="col">Description</th>
-              {accounts.length > 0 && <th scope="col">Account</th>}
-              <th scope="col">Amount</th>
-              <th scope="col">
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((t) => (
-              <tr key={t.id} className={selected.has(t.id) ? "is-selected" : ""}>
-                {selecting && (
-                  <td>
-                    <input type="checkbox" aria-label={`Select ${t.description || t.category}`} checked={selected.has(t.id)} onChange={() => toggleSelect(t.id)} />
-                  </td>
-                )}
-                <td>{t.date.slice(0, 10)}</td>
-                <td>
-                  {t.transferGroupId ? (
-                    <span className="badge badge-transfer">Transfer</span>
-                  ) : (
-                    t.category
-                  )}
-                </td>
-                <td>
-                  <Payee t={t} />
-                </td>
-                {accounts.length > 0 && <td>{accountLabel(t)}</td>}
-                <td className={t.type === "INCOME" ? "amount-positive" : "amount-negative"}>
-                  {money(t)}
-                </td>
-                <td>
-                  <div className="row-actions">
-                    {!t.transferGroupId && <button onClick={() => openEdit(t)}>Edit</button>}
-                    <button onClick={() => setPendingDelete(t)}>Delete</button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {items.length === 0 && (
-              <tr>
-                <td colSpan={(accounts.length > 0 ? 6 : 5) + (selecting ? 1 : 0)}>
-                  <div className="empty-state">
-                    {loading ? (
-                      "Loading…"
-                    ) : listError ? (
-                      "Transactions unavailable."
-                    ) : filtersActive ? (
-                      <>
-                        No transactions match your filters.
-                        <button className="btn btn-secondary" onClick={clearFilters}>
-                          Clear filters
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        No transactions yet.
-                        <button className="btn btn-primary" onClick={openCreate}>
-                          + Add your first transaction
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {items.length > 0 && (
-        <div className="tx-cards">
-          {items.map((t) => (
-            <div
-              className={`tx-card${selecting ? " is-selectable" : ""}${selected.has(t.id) ? " is-selected" : ""}`}
-              key={t.id}
-              onClick={selecting ? () => toggleSelect(t.id) : undefined}
-            >
-              <div className="tx-card-top">
-                {selecting && (
-                  <input
-                    type="checkbox"
-                    className="tx-card-check"
-                    aria-label={`Select ${t.description || t.category}`}
-                    checked={selected.has(t.id)}
-                    onChange={() => toggleSelect(t.id)}
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                )}
-                <div>
-                  <div className="tx-card-desc">{t.merchant || t.description || t.category}</div>
-                  {t.merchant && t.description && t.merchant !== t.description && (
-                    <div className="tx-raw" title={t.description}>{t.description}</div>
-                  )}
-                  <div className="tx-card-meta">
-                    {t.transferGroupId ? (
-                      <span className="badge badge-transfer">Transfer</span>
-                    ) : (
-                      t.category
-                    )}{" "}
-                    · {t.date.slice(0, 10)}
-                    {accountLabel(t) ? ` · ${accountLabel(t)}` : ""}
-                  </div>
-                </div>
-                <span className={t.type === "INCOME" ? "amount-positive" : "amount-negative"}>
-                  {money(t)}
-                </span>
-              </div>
-              {!selecting && (
-              <div className="tx-card-actions">
-                {!t.transferGroupId && (
-                  <button className="btn btn-secondary" onClick={() => openEdit(t)}>
-                    Edit
-                  </button>
-                )}
-                <button className="btn btn-secondary" onClick={() => setPendingDelete(t)}>
-                  Delete
-                </button>
-              </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {totalPages > 1 && (
-        <div className="pagination">
-          <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-            Prev
-          </button>
-          <span>
-            Page {page} of {totalPages}
-          </span>
-          <button disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
-            Next
-          </button>
-        </div>
-      )}
-
-      {showForm && (
-        <Modal
-          title={editingId ? "Edit transaction" : "Add transaction"}
-          onClose={() => {
-            setShowForm(false);
-            setFormError("");
-          }}
-        >
-          <form className="modal-form" onSubmit={handleSubmit}>
-            {formError && (
-              <div className="banner banner-error" role="alert">
-                {formError}
-              </div>
-            )}
-
-            <label>
-              Type
-              <select
-                value={form.type}
-                onChange={(e) => {
-                  const type = e.target.value;
-                  // Switch to a category that fits the new type if needed.
-                  setForm((f) => {
-                    const options = namesFor(type);
-                    return { ...f, type, category: options.includes(f.category) ? f.category : options[0] || "" };
-                  });
-                }}
-              >
-                <option value="EXPENSE">Expense</option>
-                <option value="INCOME">Income</option>
-              </select>
-            </label>
-
-            <label>
+      {days.map(({ key, txs, net, counted }) => (
+        <section key={key} aria-label={dayName(key)}>
+          <h2 className="day-head">
+            <span>{dayName(key)}</span>
+            {counted && (
               <span>
-                Amount
-                <HomeCurrencyTag />
+                {net > 0 ? "+" : net < 0 ? "−" : ""}
+                {formatMoney(Math.abs(net), currency)}
               </span>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                required
-                value={form.amount}
-                onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
+            )}
+          </h2>
+          <ul className="list-group tx-list">
+            {txs.map((t) => (
+              <TxRow
+                key={t.id}
+                t={t}
+                currency={currency}
+                onOpen={selecting ? toggleSelect : setEditing}
+                onDelete={setDeleting}
+                selecting={selecting}
+                selected={selected.has(t.id)}
               />
-            </label>
+            ))}
+          </ul>
+        </section>
+      ))}
 
+      {items !== null && list.length === 0 && !error && (
+        <div className="empty-card">
+          <strong>{filtered ? "Nothing matches" : "No payments yet"}</strong>
+          <p>
+            {filtered
+              ? "Try fewer filters, or a different word."
+              : "Turn on bank alerts and they’ll appear here by themselves, or add your first one now."}
+          </p>
+          <button type="button" className="btn btn-primary" onClick={filtered ? clearAll : () => setAdding("EXPENSE")}>
+            {filtered ? "Clear filters" : "Add a payment"}
+          </button>
+        </div>
+      )}
+
+      {hasMore && (
+        <button type="button" className="btn btn-secondary show-more" onClick={() => setPages((p) => p + 1)} disabled={loading}>
+          {loading ? "Loading…" : `Show more (${total - list.length} left)`}
+        </button>
+      )}
+
+      {menu && (
+        <MenuSheet
+          title="Activity"
+          onClose={() => setMenu(false)}
+          items={[
+            { label: "Select several", note: "Move or delete many at once", Icon: IconCheck, onClick: () => setSelecting(true) },
+            { label: "Import a statement", note: "PDF, Excel or CSV", Icon: IconImport, to: "/import" },
+            { label: "Download as a file", note: filtered ? "Only what’s shown now" : "Everything, as CSV", Icon: IconDatabase, onClick: download },
+            { label: "Categories", note: "Add, rename or recolour", Icon: IconTag, to: "/categories" },
+          ]}
+        />
+      )}
+
+      {filtering && (
+        <Modal title="Filter" onClose={() => setFiltering(false)} closeOnBackdrop sheet>
+          <div className="modal-form">
+            <div className="chip-row is-wrap" role="group" aria-label="Period">
+              {ranges().map((r) => {
+                const on = filters.from === r.from && filters.to === r.to;
+                return (
+                  <button key={r.label} type="button" className={`chip${on ? " is-on" : ""}`} aria-pressed={on} onClick={() => change(on ? { from: "", to: "" } : { from: r.from, to: r.to })}>
+                    {r.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="two-fields">
+              <label>
+                From
+                <input type="date" value={filters.from} onChange={(e) => change({ from: e.target.value })} />
+              </label>
+              <label>
+                To
+                <input type="date" value={filters.to} onChange={(e) => change({ to: e.target.value })} />
+              </label>
+            </div>
             <label>
               Category
-              <select
-                value={form.category}
-                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-              >
-                {namesFor(form.type, form.category).map((c) => (
+              <select value={filters.category} onChange={(e) => change({ category: e.target.value })}>
+                <option value="">All categories</option>
+                {allNames.map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
                 ))}
               </select>
             </label>
-
             {accounts.length > 0 && (
               <label>
                 Account
-                <select
-                  value={form.accountId}
-                  onChange={(e) => setForm((f) => ({ ...f, accountId: e.target.value }))}
-                >
-                  <option value="">No account</option>
+                <select value={filters.accountId} onChange={(e) => change({ accountId: e.target.value })}>
+                  <option value="">All accounts</option>
                   {accounts.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.name}
                     </option>
                   ))}
+                  <option value="unassigned">No account</option>
                 </select>
               </label>
             )}
-
-            <label>
-              Date
-              <input
-                type="date"
-                required
-                value={form.date}
-                onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
-              />
-            </label>
-
-            <label>
-              Description (optional)
-              <input
-                type="text"
-                value={form.description}
-                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-              />
-            </label>
-
             <div className="modal-actions">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setShowForm(false)}
-                disabled={saving}
-              >
-                Cancel
+              <button type="button" className="btn btn-secondary" onClick={clearAll} disabled={!filtered}>
+                Clear
               </button>
-              <button type="submit" className="btn btn-primary" disabled={saving}>
-                {saving ? "Saving…" : editingId ? "Save changes" : "Add transaction"}
+              <button type="button" className="btn btn-primary" onClick={() => setFiltering(false)}>
+                {loading ? "Show payments" : `Show ${total} payment${total === 1 ? "" : "s"}`}
               </button>
             </div>
-          </form>
+          </div>
         </Modal>
+      )}
+
+      {(adding || editing) && (
+        <TxEditor
+          tx={editing}
+          type={adding || undefined}
+          accounts={accounts}
+          currency={currency}
+          onClose={() => {
+            setAdding(null);
+            setEditing(null);
+          }}
+          onSaved={reload}
+        />
+      )}
+
+      {deleting && (
+        <TxDelete
+          tx={deleting}
+          onCancel={() => setDeleting(null)}
+          onDeleted={() => {
+            setDeleting(null);
+            reload();
+          }}
+        />
       )}
 
       {confirmBulkDelete && (
         <ConfirmDialog
-          title={`Delete ${selected.size} transaction${selected.size === 1 ? "" : "s"}?`}
+          title={`Delete ${selected.size} payment${selected.size === 1 ? "" : "s"}?`}
           message="They’ll be permanently removed, and account balances will update. If any is part of a transfer, both sides are removed. This can’t be undone."
           confirmLabel="Delete"
           busy={bulkBusy === "delete"}
           onConfirm={() => bulk("delete")}
           onCancel={() => setConfirmBulkDelete(false)}
-        />
-      )}
-
-      {pendingDelete && (
-        <ConfirmDialog
-          title={pendingDelete.transferGroupId ? "Delete transfer" : "Delete transaction"}
-          message={
-            pendingDelete.transferGroupId
-              ? "Both legs of this transfer will be removed and the affected account balances will go back to what they were."
-              : "This transaction will be permanently removed. That can’t be undone."
-          }
-          confirmLabel={pendingDelete.transferGroupId ? "Delete transfer" : "Delete"}
-          busy={deleting}
-          onConfirm={confirmDelete}
-          onCancel={() => setPendingDelete(null)}
         />
       )}
     </div>

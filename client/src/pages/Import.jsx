@@ -800,7 +800,7 @@ function Import() {
               </ul>
             )}
             <Link className="link-arrow" to="/transactions">
-              See them in Transactions →
+              See them in Activity →
             </Link>
           </div>
         )}

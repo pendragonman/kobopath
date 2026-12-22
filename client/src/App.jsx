@@ -27,6 +27,7 @@ import Privacy from "./pages/Privacy";
 import Support from "./pages/Support";
 import Terms from "./pages/Terms";
 import "./App.css";
+import "./screens.css";
 
 function App() {
   return (

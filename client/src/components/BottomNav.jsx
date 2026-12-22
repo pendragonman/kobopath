@@ -1,27 +1,28 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
-import { IconOverview, IconTransactions, IconWallet, IconUser } from "./icons";
+import { Link, useLocation } from "react-router-dom";
+import { IconGoals, IconOverview, IconTransactions, IconWallet, IconUser } from "./icons";
 
-// Floating tab bar on phones: the four places people go most. The full menu
+// Floating tab bar on phones: the five places people go most. The full menu
 // (☰) is still there for everything else. One highlight pill slides between
 // tabs while the label grows open, so switching feels like one smooth motion.
 const TABS = [
-  { to: "/", label: "Home", Icon: IconOverview, end: true },
-  { to: "/transactions", label: "Activity", Icon: IconTransactions },
-  { to: "/accounts", label: "Accounts", Icon: IconWallet },
-  { to: "/settings", label: "Me", Icon: IconUser },
+  { to: "/", label: "Home", Icon: IconOverview },
+  { to: "/transactions", label: "Activity", Icon: IconTransactions, also: ["/import", "/categories"] },
+  { to: "/budgets", label: "Plan", Icon: IconGoals, also: ["/recurring", "/goals", "/reports"] },
+  { to: "/accounts", label: "Accounts", Icon: IconWallet, also: ["/net-worth"] },
+  { to: "/settings", label: "Me", Icon: IconUser, also: ["/alerts"] },
 ];
 
 export const OPEN_ASSISTANT = "kobopath:open-assistant";
 
-const isActive = (tab, path) => (tab.end ? path === tab.to : path === tab.to || path.startsWith(`${tab.to}/`));
+const isActive = (tab, path) => path === tab.to || Boolean(tab.also?.includes(path));
 
 // Sizes from the CSS: bar padding, gap, an icon-only tab, and the extra
 // width an open tab adds around its label.
 const PAD = 6;
 const GAP = 2;
-const TAB = 50;
-const OPEN_EXTRA = 60;
+const TAB = 46;
+const OPEN_EXTRA = 56;
 
 // While the on-screen keyboard is up, the bar (and the AI button) step aside
 // so they never sit on top of the box being typed in. Phones only.
@@ -106,13 +107,14 @@ function BottomNav() {
         style={pill ? { transform: `translateX(${pill.x}px)`, width: pill.w } : undefined}
       />
       {TABS.map((tab, i) => {
-        const { to, label, Icon, end } = tab;
+        const { to, label, Icon } = tab;
         const on = i === activeIndex;
         return (
-          <NavLink
+          <Link
             key={to}
             to={to}
-            end={end}
+            aria-label={label}
+            aria-current={i === routeIndex ? "page" : undefined}
             className={`bottom-tab${on ? " is-active" : ""}`}
             onPointerDown={() => setPressed(i)}
             onPointerCancel={() => setPressed(null)}
@@ -122,7 +124,7 @@ function BottomNav() {
             <span className="bottom-label" style={labelWidths ? { maxWidth: on ? labelWidths[i] : 0 } : undefined}>
               {label}
             </span>
-          </NavLink>
+          </Link>
         );
       })}
     </nav>

@@ -2,13 +2,16 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
-import { formatMoney } from "../format";
+import { ago, dayKey, formatMoney, todayKey } from "../format";
 import Banner from "../components/Banner";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useToast } from "../components/Toast";
 import { canPromptInstall, isInstalled, isIOS, onInstallChange, promptInstall } from "../share";
 import { APK_URL, isAndroid } from "../android";
-import Loader from "../components/Loader";
+import Money from "../components/Money";
+import Modal from "../components/Modal";
+import { ScreenHead } from "../components/Screen";
+import { IconAlert, IconBattery, IconBell, IconCheck, IconEdit, IconMail, IconPhone, IconRepeat } from "../components/icons";
 
 const STATUS = {
   imported: { label: "Added", tone: "ok" },
@@ -16,65 +19,118 @@ const STATUS = {
   ignored: { label: "Not a transaction", tone: "muted" },
   failed: { label: "Couldn’t read", tone: "warn" },
 };
-
-
-// Fully automatic on Android: the KoboPath app reads bank SMS as they arrive.
-// "Connect the app" hands it a key that can only add SMS alerts.
-const ago = (when) => {
-  if (!when) return "";
-  const mins = Math.round((Date.now() - new Date(when).getTime()) / 60000);
-  if (mins < 2) return "just now";
-  if (mins < 60) return `${mins} min ago`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
-  const days = Math.round(hours / 24);
-  return `${days} day${days === 1 ? "" : "s"} ago`;
+const SOURCE = { email: "Email", sms: "SMS", notification: "App notification" };
+const sourceName = (a) => (a.source === "email" ? "an email" : a.source === "paste" ? "one you pasted" : a.subject || "your bank");
+const alertTitle = (a) => a.merchant || a.description || a.subject || "Bank alert";
+// "14:05" today, otherwise "3 Dec"
+const readAt = (a) => {
+  const at = new Date(a.createdAt);
+  return dayKey(a.createdAt) === todayKey()
+    ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
+    : at.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 };
 
-// Live status of the phone running the app.
-function PhoneStatus({ device, onDisconnect, busy }) {
-  if (!device?.connected) {
+
+// What needs fixing on the phone, in plain words. Only the newer app says
+// whether battery saving is off, and can be opened from here.
+function problems(device) {
+  if (!device?.connected) return [];
+  const canOpen = isAndroid() && device.batteryFree != null;
+  return [
+    device.quiet && {
+      Icon: IconPhone,
+      title: "Your phone has gone quiet",
+      text: `It last checked in ${ago(device.lastSeenAt)}. Open the KoboPath app on it. If it was removed, install it and connect again.`,
+    },
+    !device.smsAllowed && {
+      Icon: IconMail,
+      title: "Bank SMS are switched off",
+      text: "In the KoboPath app, tap Allow next to bank SMS.",
+      open: canOpen,
+    },
+    !device.notificationsAllowed && {
+      Icon: IconBell,
+      title: "Bank app notifications are switched off",
+      text: "In the KoboPath app, allow notification access, so OPay, Moniepoint and others are read too.",
+      open: canOpen,
+    },
+    device.batteryFree === false && {
+      Icon: IconBattery,
+      title: "Battery saving can delay alerts",
+      text: "In the KoboPath app, tap Allow under “Keep KoboPath awake”.",
+      open: canOpen,
+    },
+  ].filter(Boolean);
+}
+
+// Is it working? The first thing on the page.
+function Status({ data, last }) {
+  const { device } = data;
+  const byPhone = device?.connected;
+  if (!byPhone && !data.emailWorking) {
     return (
-      <div className="phone-status is-off">
-        <span className="phone-dot" aria-hidden="true" />
-        <div>
-          <strong>Not connected</strong>
-          {device?.disconnectedAt && <span className="muted small"> · disconnected {ago(device.disconnectedAt)}</span>}
-        </div>
-      </div>
+      <section className="hero-card">
+        <strong className="hero-line">{data.demo ? "Bank alerts work on your own account" : "Let your bank alerts do the work"}</strong>
+        <span>
+          {data.demo
+            ? "On the demo you can still paste an alert below to see how it’s read."
+            : isIOS()
+              ? "Copy a bank SMS and paste it below, or forward your bank’s emails, and KoboPath records the payment."
+              : "Connect your Android phone once. After that, every debit and credit is added by itself. OTPs and personal messages never leave your phone."}
+        </span>
+        {device?.disconnectedAt && <span>Your phone was disconnected {ago(device.disconnectedAt)}.</span>}
+      </section>
     );
   }
+  const quiet = byPhone && device.quiet;
   return (
-    <div className={`phone-status ${device.quiet ? "is-quiet" : "is-on"}`}>
-      <span className="phone-dot" aria-hidden="true" />
-      <div className="phone-status-body">
-        <strong>{device.quiet ? "Connected, but quiet" : "Connected"}</strong>
-        <span className="muted small">
+    <section className={`hero-card${quiet ? " is-over" : ""}`}>
+      <span className="hero-top">
+        <strong className="hero-line">{quiet ? "Not hearing from your phone" : "Reading your alerts"}</strong>
+        {quiet ? <IconAlert width={24} height={24} /> : <IconCheck width={24} height={24} />}
+      </span>
+      <span>{last ? `Last one: ${sourceName(last)}, ${ago(last.createdAt)}` : "Nothing yet. The next debit or credit will show up here."}</span>
+      <span className="hero-pills">
+        {byPhone && (
+          <>
+            <span className={device.smsAllowed ? "is-on" : ""}>SMS {device.smsAllowed ? "on" : "off"}</span>
+            <span className={device.notificationsAllowed ? "is-on" : ""}>Bank apps {device.notificationsAllowed ? "on" : "off"}</span>
+          </>
+        )}
+        {data.emailWorking && <span className="is-on">Email on</span>}
+      </span>
+      {byPhone && (
+        <span className="hero-small">
           {device.model || "Your phone"}
-          {device.appVersion ? ` · app ${device.appVersion}` : ""} · checked in {ago(device.lastSeenAt)}
+          {device.appVersion ? `, app ${device.appVersion}` : ""}, checked in {ago(device.lastSeenAt)}
         </span>
-        <span className="phone-perms">
-          <span className={device.smsAllowed ? "ok" : "warn"}>{device.smsAllowed ? "✓" : "✕"} Bank SMS</span>
-          <span className={device.notificationsAllowed ? "ok" : "warn"}>{device.notificationsAllowed ? "✓" : "✕"} App notifications</span>
-        </span>
-        {device.quiet && (
-          <span className="small phone-warn">
-            The app hasn’t checked in for over 2 days. Open the KoboPath app on your phone; if it was
-            uninstalled, install and connect it again.
-          </span>
-        )}
-        {!device.smsAllowed && (
-          <span className="small phone-warn">Open the app and tap Allow so it can read bank SMS.</span>
-        )}
-      </div>
-      <button type="button" className="link-inline phone-disconnect" onClick={onDisconnect} disabled={busy}>
-        {busy ? "Disconnecting…" : "Disconnect"}
-      </button>
-    </div>
+      )}
+    </section>
   );
 }
 
-function AndroidAppCard({ demo, device, refresh }) {
+// A row that opens to show more.
+function Fold({ Icon, title, note, children }) {
+  return (
+    <details className="fold">
+      <summary className="list-row">
+        <span className="list-icon">
+          <Icon />
+        </span>
+        <span className="list-text">
+          <strong>{title}</strong>
+          <span>{note}</span>
+        </span>
+        <span className="list-chev" aria-hidden="true">
+          ›
+        </span>
+      </summary>
+      <div className="fold-body">{children}</div>
+    </details>
+  );
+}
+
+function AndroidAppCard({ device, refresh }) {
   const { notify } = useToast();
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
@@ -135,23 +191,14 @@ function AndroidAppCard({ demo, device, refresh }) {
   }
 
   return (
-    <section className="panel alerts-card alerts-android">
-      <h2 className="panel-title">Automatic: the KoboPath Android app</h2>
-      <p className="muted">
-        Every bank SMS is added the moment it arrives, with no tapping. Only bank alerts are sent; OTPs and
-        personal messages never leave your phone.
-      </p>
-      {!demo && <PhoneStatus device={device} onDisconnect={disconnect} busy={disconnecting} />}
+    <div className="alerts-android">
       {waiting && !connected && (
         <p className="muted small phone-waiting">
           <span className="alerts-waiting-dot" aria-hidden="true" /> Waiting for your phone… tap Connect in the app.
         </p>
       )}
-      {demo ? (
-        <p className="muted">The Android app works with your own account.</p>
-      ) : connected ? (
-        <details className="phone-again">
-          <summary>Install on another phone or connect again</summary>
+      {connected ? (
+        <>
           <ol className="share-steps">
             <li>
               <a className="btn btn-secondary btn-small" href={APK_URL}>
@@ -165,7 +212,10 @@ function AndroidAppCard({ demo, device, refresh }) {
               <span className="muted small">This replaces the phone connected now.</span>
             </li>
           </ol>
-        </details>
+          <button type="button" className="btn btn-danger-outline" onClick={disconnect} disabled={disconnecting}>
+            {disconnecting ? "Disconnecting…" : "Disconnect this phone"}
+          </button>
+        </>
       ) : (
         <ol className="share-steps">
           <li>
@@ -197,7 +247,7 @@ function AndroidAppCard({ demo, device, refresh }) {
           <li>In the app, tap <strong>Allow</strong> so it can read bank SMS. That’s it.</li>
         </ol>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -210,8 +260,7 @@ function ShareCard() {
   const ios = isIOS();
 
   return (
-    <section className="panel alerts-card alerts-share">
-      <h2 className="panel-title">One tap: share a bank SMS</h2>
+    <div>
       {ios ? (
         <p className="muted">
           On iPhone, sharing to KoboPath isn’t available yet. Copy the SMS and paste it below
@@ -244,7 +293,7 @@ function ShareCard() {
           <li>That’s it. KoboPath adds it and shows you what it recorded.</li>
         </ol>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -260,6 +309,8 @@ function Alerts() {
   const [pasteError, setPasteError] = useState("");
   const [busy, setBusy] = useState("");
   const [removing, setRemoving] = useState(null); // the alert to remove
+  const [opened, setOpened] = useState(null); // the alert being looked at
+  const [older, setOlder] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -369,7 +420,7 @@ function Alerts() {
         res.data.repeat
           ? "You’ve already added this alert"
           : status === "imported"
-            ? "Transaction added"
+            ? "Payment added"
             : status === "duplicate"
               ? "That payment is already recorded"
               : "That isn’t a transaction"
@@ -384,27 +435,105 @@ function Alerts() {
     }
   }
 
+  const recent = data?.recent || [];
+  const today = recent.filter((a) => dayKey(a.createdAt) === todayKey());
+  const onlyToday = today.length > 0 && !older;
+  const shown = onlyToday ? today : older ? recent : recent.slice(0, 5);
+  const payments = today.filter((a) => a.status !== "ignored");
+  const added = payments.filter((a) => a.status === "imported" || a.status === "duplicate").length;
+  const last = recent.find((a) => a.source !== "paste");
+  const connected = Boolean(data?.device?.connected);
+
   return (
-    <div className="alerts-page">
-      <h1 className="page-title">Bank alerts</h1>
-      <p className="page-intro">
-        Let your bank’s alerts record your spending for you. The easiest way: when a bank SMS
-        arrives, share it to KoboPath with one tap.
-      </p>
+    <div className="screen alerts-page">
+      <ScreenHead
+        title="Bank alerts"
+        actions={[{ label: busy === "refresh" ? "Checking" : "Check now", Icon: IconRepeat, onClick: refresh, on: busy === "refresh", disabled: !data }]}
+      />
 
       <Banner>{error}</Banner>
-      {!data && !error && <Loader message="Loading your bank alerts…" />}
+      {!data && !error && <div className="hero-card skeleton" aria-label="Loading" style={{ height: 140 }} />}
 
       {data && (
         <>
-          {!isIOS() && <AndroidAppCard demo={data.demo} device={data.device} refresh={load} />}
+          <Status data={data} last={last} />
 
-          <ShareCard />
+          {problems(data.device).map(({ Icon, title, text: how, open }) => (
+            <div className="task-card" key={title}>
+              <span className="list-icon is-warn">
+                <Icon />
+              </span>
+              <span className="list-text is-wrap">
+                <strong>{title}</strong>
+                <span>{how}</span>
+              </span>
+              {open && (
+                <a className="btn btn-primary btn-small" href="kobopath://open">
+                  Fix
+                </a>
+              )}
+            </div>
+          ))}
 
-          <form className="panel alerts-card" onSubmit={readPasted}>
-            <h2 className="panel-title">Paste an alert</h2>
+          {!isIOS() && !connected && !data.demo && (
+            <section className="plain-card">
+              <h2>Connect your phone</h2>
+              <AndroidAppCard device={data.device} refresh={load} />
+            </section>
+          )}
+
+          {recent.length > 0 && (
+            <>
+              <div className="list-head">
+                <h2>{onlyToday ? "Read today" : "Read lately"}</h2>
+                {onlyToday && payments.length > 0 && (
+                  <span className="muted">
+                    {added} of {payments.length} added
+                  </span>
+                )}
+              </div>
+              <ul className="list-group">
+                {shown.map((a) => {
+                  const s = STATUS[a.status] || STATUS.failed;
+                  const income = a.type === "INCOME";
+                  return (
+                    <li key={a.id} className="tx-row">
+                      <button type="button" className="list-row" onClick={() => setOpened(a)}>
+                        <span className={`status-dot tone-${s.tone}`} aria-hidden="true">
+                          {s.tone === "ok" ? <IconCheck /> : s.tone === "warn" ? <IconAlert /> : <IconBell />}
+                        </span>
+                        <span className="list-text">
+                          <strong>{alertTitle(a)}</strong>
+                          <span>
+                            {s.label} · {readAt(a)}
+                          </span>
+                        </span>
+                        {a.amount !== null && (
+                          <span className={`list-amount${income ? " is-in" : ""}`}>
+                            <Money amount={a.amount} currency={currency} sign={income ? "+" : "−"} />
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {recent.length > shown.length && (
+                <button type="button" className="btn btn-secondary show-more" onClick={() => setOlder(true)}>
+                  Show older alerts
+                </button>
+              )}
+            </>
+          )}
+
+          <div className="list-head">
+            <h2>{connected ? "Other ways to add" : "Ways to add"}</h2>
+          </div>
+          <div className="list-group">
+            <Fold Icon={IconEdit} title="Paste an alert" note="Copy a bank SMS or email and paste it">
+          <form className="alerts-form" onSubmit={readPasted}>
             <p className="muted">
-              Copy a bank SMS or email alert and paste it below. It looks something like:{" "}
+              It looks something like:{" "}
               <code>Debit Amt:NGN5,000.00 Des:TRF TO TOLU Date:27/11/2026</code>
             </p>
             <textarea
@@ -445,17 +574,18 @@ function Alerts() {
                 </button>
               ) : (
                 <button type="button" className="btn btn-primary" onClick={addPasted} disabled={busy === "add"}>
-                  {busy === "add" ? "Adding…" : "Add transaction"}
+                  {busy === "add" ? "Adding…" : "Add payment"}
                 </button>
               )}
             </div>
           </form>
+            </Fold>
 
-          <details className="panel alerts-card alerts-advanced">
-            <summary className="panel-title">Advanced: forward alert emails automatically</summary>
-            <p className="muted small">
-              For people comfortable with Gmail settings. Sharing SMS alerts (above) is easier.
-            </p>
+            <Fold Icon={IconPhone} title="Share a bank SMS" note={isIOS() ? "Android phones only for now" : "Press and hold the SMS, then Share"}>
+              <ShareCard />
+            </Fold>
+
+            <Fold Icon={IconMail} title="Forward alert emails" note={data.emailWorking && data.emailConfigured ? "On, alerts are arriving" : "By itself, once set up in Gmail"}>
           {data.demo ? (
             <p className="muted">Email forwarding is available on your own account.</p>
           ) : !data.emailConfigured ? (
@@ -545,63 +675,60 @@ function Alerts() {
               </label>
             </div>
           )}
-          </details>
+            </Fold>
 
-          <section className="panel alerts-card">
-            <div className="panel-head">
-              <h2>Recent alerts</h2>
-              <button type="button" className="btn btn-secondary btn-small" onClick={refresh} disabled={busy === "refresh"}>
-                {busy === "refresh" ? "Checking…" : "Refresh"}
-              </button>
-            </div>
-            {data.recent.length === 0 ? (
-              <p className="muted">No alerts yet.</p>
-            ) : (
-              <ul className="alerts-list">
-                {data.recent.map((a) => {
-                  const s = STATUS[a.status] || STATUS.failed;
-                  return (
-                    <li key={a.id} className="alerts-item">
-                      <div className="alerts-item-main">
-                        <strong title={a.description || undefined}>{a.merchant || a.description || a.subject || "Bank alert"}</strong>
-                        <span className="muted small">
-                          {a.source === "email" ? "Email" : a.source === "sms" ? "SMS" : a.source === "notification" ? "App notification" : "Pasted"} ·{" "}
-                          {new Date(a.date || a.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
-                          {a.reason ? ` · ${a.reason}` : ""}
-                        </span>
-                      </div>
-                      <div className="alerts-item-side">
-                        {a.amount !== null && (
-                          <span className={a.type === "INCOME" ? "amount-positive" : "amount-negative"}>
-                            {a.type === "INCOME" ? "+" : "−"}
-                            {formatMoney(a.amount, currency)}
-                          </span>
-                        )}
-                        <span className={`alerts-status tone-${s.tone}`}>{s.label}</span>
-                        {a.status === "imported" && !data.demo && (
-                          <button type="button" className="link-inline alerts-remove" onClick={() => setRemoving(a)}>
-                            Remove
-                          </button>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+            {connected && !isIOS() && (
+              <Fold Icon={IconRepeat} title="Change or disconnect phone" note={data.device.model || "Your phone"}>
+                <AndroidAppCard device={data.device} refresh={load} />
+              </Fold>
             )}
-            <p className="muted small">
-              Added alerts appear in <Link to="/transactions">Transactions</Link>, sorted by your
-              rules{data.demo ? "" : " and the AI assistant if it’s switched on"}. Each one goes into the
-              account for its bank (OPay, GTBank, Moniepoint…); KoboPath adds that account, with the
-              balance from the alert, the first time it sees a new bank.
-            </p>
-          </section>
+          </div>
+
+          <p className="muted alerts-foot">
+            Added payments are in <Link to="/transactions">Activity</Link>, in the account for their bank. KoboPath adds
+            a new bank by itself the first time it sees one.
+          </p>
         </>
+      )}
+
+      {opened && (
+        <Modal title={alertTitle(opened)} onClose={() => setOpened(null)} closeOnBackdrop sheet>
+          {opened.amount !== null && (
+            <p className="sheet-figure">
+              <Money amount={opened.amount} currency={currency} sign={opened.type === "INCOME" ? "+" : "−"} />
+            </p>
+          )}
+          <p className="muted">
+            {(STATUS[opened.status] || STATUS.failed).label} · {SOURCE[opened.source] || "Pasted"}
+            {opened.subject && opened.source !== "paste" ? ` from ${opened.subject}` : ""} · read {readAt(opened)}
+          </p>
+          {opened.description && opened.description !== alertTitle(opened) && <p className="sheet-text">{opened.description}</p>}
+          {opened.reason && <p className="sheet-text">{opened.reason}</p>}
+          {opened.status === "imported" && (
+            <div className="modal-actions">
+              {!data.demo && (
+                <button
+                  type="button"
+                  className="btn btn-danger-outline"
+                  onClick={() => {
+                    setRemoving(opened);
+                    setOpened(null);
+                  }}
+                >
+                  Remove payment
+                </button>
+              )}
+              <Link className="btn btn-primary" to="/transactions">
+                Open Activity
+              </Link>
+            </div>
+          )}
+        </Modal>
       )}
 
       {removing && (
         <ConfirmDialog
-          title="Remove this transaction?"
+          title="Remove this payment?"
           confirmLabel="Remove"
           busy={busy === "remove"}
           onConfirm={removeAlert}
@@ -610,7 +737,7 @@ function Alerts() {
           <p>
             {removing.type === "INCOME" ? "+" : "−"}
             {formatMoney(removing.amount ?? 0, currency)} · {removing.description || "Bank alert"} will be removed
-            from your transactions. Use this when the same payment was added twice.
+            from Activity. Use this when the same payment was added twice.
           </p>
         </ConfirmDialog>
       )}

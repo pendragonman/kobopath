@@ -292,3 +292,101 @@ export function IconMail(props) {
     </svg>
   );
 }
+
+export function IconSearch(props) {
+  return (
+    <svg {...base(props)}>
+      <circle cx="11" cy="11" r="7" />
+      <path d="M20 20l-4-4" />
+    </svg>
+  );
+}
+
+export function IconFilter(props) {
+  return (
+    <svg {...base(props)}>
+      <path d="M4 7h16" />
+      <path d="M7 12h10" />
+      <path d="M10 17h4" />
+    </svg>
+  );
+}
+
+export function IconMore(props) {
+  return (
+    <svg {...base({ ...props, strokeWidth: 2.6 })}>
+      <path d="M5 12h.01M12 12h.01M19 12h.01" />
+    </svg>
+  );
+}
+
+export function IconPlus(props) {
+  return (
+    <svg {...base(props)}>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+export function IconCheck(props) {
+  return (
+    <svg {...base(props)}>
+      <path d="M5 12.5l4.5 4.5L19 7" />
+    </svg>
+  );
+}
+
+export function IconMoneyIn(props) {
+  return (
+    <svg {...base(props)}>
+      <path d="M17 7L7 17" />
+      <path d="M7 9v8h8" />
+    </svg>
+  );
+}
+
+export function IconBattery(props) {
+  return (
+    <svg {...base(props)}>
+      <rect x="2.5" y="8" width="16" height="9" rx="2" />
+      <path d="M21.5 11v3" />
+      <path d="M6 11v3" />
+    </svg>
+  );
+}
+
+export function IconBank(props) {
+  return (
+    <svg {...base(props)}>
+      <path d="M3 9.5L12 4l9 5.5" />
+      <path d="M5 10v8M10 10v8M14 10v8M19 10v8" />
+      <path d="M3 20h18" />
+    </svg>
+  );
+}
+
+export function IconEdit(props) {
+  return (
+    <svg {...base(props)}>
+      <path d="M4 20h4L19 9l-4-4L4 16v4Z" />
+    </svg>
+  );
+}
+
+export function IconTrash(props) {
+  return (
+    <svg {...base(props)}>
+      <path d="M4 7h16M9 7V4h6v3" />
+      <path d="M6 7l1 13h10l1-13" />
+    </svg>
+  );
+}
+
+export function IconArchive(props) {
+  return (
+    <svg {...base(props)}>
+      <rect x="3" y="4" width="18" height="5" rx="1.5" />
+      <path d="M5 9v10h14V9M10 13h4" />
+    </svg>
+  );
+}

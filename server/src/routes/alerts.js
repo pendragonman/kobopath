@@ -252,6 +252,7 @@ function presentDevice(link) {
     appVersion: link.appVersion,
     smsAllowed: link.smsAllowed,
     notificationsAllowed: link.notificationsAllowed,
+    batteryFree: link.batteryFree ?? null,
     connectedAt: link.connectedAt,
     lastSeenAt: link.lastSeenAt,
     disconnectedAt: link.disconnectedAt,
@@ -459,6 +460,7 @@ const helloSchema = z.object({
   appVersion: z.string().trim().max(20).optional(),
   smsAllowed: z.boolean().optional(),
   notificationsAllowed: z.boolean().optional(),
+  batteryFree: z.boolean().optional(),
 });
 
 // The app checks in: on connecting, when opened, and twice a day.

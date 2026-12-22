@@ -9,7 +9,8 @@ function visibleItems(root) {
   );
 }
 
-function Modal({ title, onClose, closeOnBackdrop = false, children }) {
+// sheet: slides up from the bottom on phones (a menu, details, filters).
+function Modal({ title, onClose, closeOnBackdrop = false, sheet = false, children }) {
   const titleId = useId();
   const dialogRef = useRef(null);
   const restoreRef = useRef(null);
@@ -57,19 +58,20 @@ function Modal({ title, onClose, closeOnBackdrop = false, children }) {
 
   return (
     <div
-      className="modal-backdrop"
+      className={`modal-backdrop${sheet ? " is-sheet" : ""}`}
       onMouseDown={(e) => {
         if (closeOnBackdrop && e.target === e.currentTarget) onClose?.();
       }}
     >
       <div
-        className="modal"
+        className={`modal${sheet ? " modal-sheet" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
         ref={dialogRef}
         tabIndex={-1}
       >
+        {sheet && <span className="sheet-grab" aria-hidden="true" />}
         {title && (
           <div className="modal-header">
             <h2 className="modal-title" id={titleId}>

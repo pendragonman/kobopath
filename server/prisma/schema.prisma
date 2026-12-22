@@ -232,6 +232,8 @@ model DeviceLink {
   appVersion           String?
   smsAllowed           Boolean   @default(false)
   notificationsAllowed Boolean   @default(false)
+  // Left out of the phone's battery saving. Null: an older app that doesn't say.
+  batteryFree          Boolean?
   connectedAt          DateTime?
   lastSeenAt           DateTime?
   disconnectedAt       DateTime?
