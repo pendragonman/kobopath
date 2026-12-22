@@ -163,7 +163,9 @@ alertsRouter.delete(
       const createdHere = alert.status === "imported" && alert.transactionId;
       await prisma.$transaction([
         ...(createdHere ? [prisma.transaction.deleteMany({ where: { id: alert.transactionId, userId: req.userId } })] : []),
-        prisma.bankAlert.delete({ where: { id: alert.id } }),
+        // Remembered, not deleted: the phone may send the same message again,
+        // and a removed payment must not come back.
+        prisma.bankAlert.update({ where: { id: alert.id }, data: { status: "removed", reason: null, transactionId: null } }),
       ]);
       res.status(204).end();
     } catch (err) {

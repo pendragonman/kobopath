@@ -204,7 +204,7 @@ model BankAlert {
   messageId     String
   source        String   // "email" or "paste"
   subject       String?
-  // "imported", "duplicate", "ignored" or "failed"
+  // "imported", "duplicate", "ignored", "failed" or "removed" (by the person)
   status        String
   reason        String?
   transactionId String?

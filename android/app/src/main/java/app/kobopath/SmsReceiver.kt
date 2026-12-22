@@ -23,12 +23,10 @@ class SmsReceiver : BroadcastReceiver() {
             time = part.timestampMillis
         }
 
-        val alerts = bySender.mapNotNull { (sender, body) ->
-            val text = body.toString().trim()
-            if (BankSms.looksLikeAlert(sender, text)) Pending(text, sender.ifBlank { null }, time, backfill = false) else null
+        val queued = bySender.count { (sender, body) ->
+            SmsInbox.handle(store, SmsInbox.Sms(sender.ifBlank { null }, body.toString().trim(), time))
         }
-        if (alerts.isEmpty()) return
-        store.enqueue(alerts)
+        if (queued == 0) return
         SendWorker.schedule(context)
         // Send now too. Android gives a receiver about 10 seconds; if it takes
         // longer, the job above finishes it.

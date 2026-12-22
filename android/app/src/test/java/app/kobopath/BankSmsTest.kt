@@ -73,4 +73,33 @@ class BankSmsTest {
         assertTrue(BankSms.looksLikeAlert("GTBank", "Acct: ****1234\nAmt: NGN5,000.00 DR\nAvail Bal: NGN11,294.88\nNever disclose your PIN."))
         assertFalse(BankSms.looksLikeAlert("+2348030000000", "I sent NGN5,000 to your account"))
     }
+
+    @Test
+    fun bankSmsIsSent() {
+        for ((sender, text) in listOf(
+            "GTBank" to "Acct: ******1234\nAmt: NGN5,000.00 DR\nDesc: TRF TO TOLU\nAvail Bal: NGN20,000.00",
+            "UBA" to "Txn: Debit\nAc: 2XX..45X\nAmt: NGN 1,000.00\nDes: POS PURCHASE\nBal: NGN 4,000.00",
+            "ZENITHBANK" to "Acct:221****123 DR Amt:500.00 Bal:3,500.00 To block your account dial *966*911#",
+            "FirstBank" to "Your account has been credited with N7,000. Never share your PIN or OTP, call 07001234567",
+            "Moniepoint" to "You received N2,500.00 from ADA OKAFOR",
+        )) assertEquals(text, "sent", BankSms.smsAlert(sender, text).why)
+    }
+
+    @Test
+    fun otherSmsStaysOnThePhone() {
+        for ((sender, text) in listOf(
+            "+2348012345678" to "I sent NGN5,000 to your account, please check your balance",
+            "GTBank" to "Your OTP is 482910 for NGN5,000.00 debit on acct ***123",
+            "GTBank" to "Do not share OTP 482-910 for your NGN5,000 debit on acct ***123",
+            "MTN" to "You have received N500 bonus airtime, enjoy!",
+        )) assertNull(text, BankSms.smsAlert(sender, text).send)
+    }
+
+    @Test
+    fun contactsAreNotBanks() {
+        for (bank in listOf("GTBank", "UBA", "First Bank", "OPay", "Zenith Bank", "Kuda MFB", "ACCESSBANK", "FBNMobile", "Moniepoint"))
+            assertTrue(bank, BankSms.isBankSender(bank))
+        for (person in listOf("Mubarak", "Momo", "Sparkle", "Tolu Adebayo", "+2348012345678", "", null))
+            assertFalse("$person", BankSms.isBankSender(person))
+    }
 }
