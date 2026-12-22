@@ -48,6 +48,7 @@ const STAT_LABELS = [
   ["transactions", "Transactions"],
   ["budgets", "Budgets"],
   ["goals", "Goals"],
+  ["debts", "Debts"],
   ["rules", "Rules"],
 ];
 
@@ -152,7 +153,7 @@ function DeleteAccountDialog({ user, onClose, onDeleted }) {
     <Modal title="Delete your account" onClose={busy ? undefined : onClose}>
       <form className="kp-form delete-form" onSubmit={submit}>
         <p className="delete-warning">
-          This permanently deletes your accounts, transactions, budgets, goals and alerts. It can’t be undone. If you
+          This permanently deletes your accounts, transactions, budgets, goals, debts and alerts. It can’t be undone. If you
           might want your records later, <strong>download your data first</strong> (Your data → Download all data).
         </p>
 
@@ -385,7 +386,7 @@ function EmailsCard({ prefs, setPrefs, email }) {
 
   const options = [
     { key: "weekly", title: "Weekly summary", text: "Every Monday morning: what you spent, where it went, your budgets and the week’s bills." },
-    { key: "bills", title: "Bill reminders", text: "A day or two before a regular bill (rent, DSTV, data…) is due." },
+    { key: "bills", title: "Bill and debt reminders", text: "Before a regular bill (rent, DSTV, data…) is due, and when a debt you wrote down is due." },
   ];
 
   return (
@@ -590,11 +591,11 @@ function Settings() {
             title="Emails"
             sub={
               emailPrefs.weekly && emailPrefs.bills
-                ? "Weekly summary and bill reminders"
+                ? "Weekly summary and reminders"
                 : emailPrefs.weekly
                   ? "Weekly summary only"
                   : emailPrefs.bills
-                    ? "Bill reminders only"
+                    ? "Reminders only"
                     : "Off"
             }
           >
@@ -700,7 +701,7 @@ function Settings() {
               </button>
             </div>
             <p className="settings-hint">
-              The JSON file has your profile, accounts, transactions, budgets, goals and rules. It
+              The JSON file has your profile, accounts, transactions, budgets, goals, debts and rules. It
               never includes your password.
             </p>
           </section>

@@ -183,5 +183,15 @@ export async function createDemoUser() {
     if (!isMissingTable(err)) throw err;
   }
 
+  const inDays = (n) => new Date(`${new Date(Date.now() + n * 86400000).toISOString().slice(0, 10)}T00:00:00Z`);
+  try {
+    await prisma.debt.create({
+      data: { userId: user.id, person: "Kemi", direction: "OWED_TO_ME", amount: 25000, note: "Shoes", dueDate: inDays(5), payments: { create: { amount: 10000, date: inDays(-3) } } },
+    });
+    await prisma.debt.create({ data: { userId: user.id, person: "Uncle Femi", direction: "I_OWE", amount: 40000, note: "Laptop repair", dueDate: inDays(12) } });
+  } catch (err) {
+    if (!isMissingTable(err)) throw err;
+  }
+
   return user;
 }

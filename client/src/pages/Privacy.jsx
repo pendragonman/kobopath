@@ -35,8 +35,8 @@ const sections = [
           </li>
           <li>
             <strong>Your financial records:</strong> the accounts, opening balances,
-            transactions, descriptions, categories, budgets, savings goals and categorisation
-            rules you enter or import. Your currency choice is stored too.
+            transactions, descriptions, categories, budgets, savings goals, debts (including the names
+            you write for people) and categorisation rules you enter or import. Your currency choice is stored too.
           </li>
         </ul>
 

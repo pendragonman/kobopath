@@ -8,6 +8,7 @@ import { merchantName } from "./merchant.js";
 //      last 4 months, transfers excluded.
 // budgets: [{ category, limit, spent }] for this month.
 // recurring: detected recurring payments the person hasn't dismissed.
+// notes: ready-made items to rank with the rest (debts due, lib/debts.js).
 
 const DAY = 86400000;
 const round = (n) => Math.round(n * 100) / 100;
@@ -23,14 +24,14 @@ const median = (values) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
-export function buildInsights({ txs, budgets = [], recurring = [], today = new Date(), limit = 4 }) {
+export function buildInsights({ txs, budgets = [], recurring = [], notes = [], today = new Date(), limit = 4 }) {
   const now = startOfDay(today);
   const day = now.getDate();
   const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const daysLeft = daysInMonth - day;
   const monthKey = (d) => `${d.getFullYear()}-${d.getMonth()}`;
   const thisMonth = monthKey(now);
-  const items = [];
+  const items = [...notes];
 
   // 1. Category spending against the usual for this point in the month.
   const byMonth = new Map(); // category -> Map(monthKey -> total)

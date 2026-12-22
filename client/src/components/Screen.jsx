@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Link, NavLink } from "react-router-dom";
 import Modal from "./Modal";
 import { MONTH_NAMES } from "../format";
@@ -79,13 +80,20 @@ const PLAN = [
   { to: "/budgets", label: "Budgets" },
   { to: "/recurring", label: "Bills" },
   { to: "/goals", label: "Goals" },
+  { to: "/debts", label: "Debts" },
   { to: "/reports", label: "Reports" },
 ];
 
-// Budgets, bills, goals and reports sit together under the Plan tab.
+// Budgets, bills, goals, debts and reports sit together under the Plan tab.
 export function PlanTabs() {
+  const row = useRef(null);
+  // They don't all fit on a small phone: bring the open one into view.
+  useEffect(() => {
+    const on = row.current?.querySelector(".is-on");
+    if (on) row.current.scrollLeft = on.offsetLeft - (row.current.clientWidth - on.offsetWidth) / 2;
+  }, []);
   return (
-    <nav className="chip-row" aria-label="Plan">
+    <nav className="chip-row" aria-label="Plan" ref={row}>
       {PLAN.map((p) => (
         <NavLink key={p.to} to={p.to} className={({ isActive }) => `chip${isActive ? " is-on" : ""}`}>
           {p.label}

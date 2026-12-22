@@ -14,6 +14,7 @@ import Accounts from "./pages/Accounts";
 import Transactions from "./pages/Transactions";
 import Budgets from "./pages/Budgets";
 import Goals from "./pages/Goals";
+import Debts from "./pages/Debts";
 import Reports from "./pages/Reports";
 import Settings from "./pages/Settings";
 import Categories from "./pages/Categories";
@@ -62,6 +63,7 @@ function App() {
               <Route path="net-worth" element={<NetWorth />} />
               <Route path="categories" element={<Categories />} />
               <Route path="goals" element={<Goals />} />
+              <Route path="debts" element={<Debts />} />
               <Route path="reports" element={<Reports />} />
               <Route path="settings" element={<Settings />} />
             </Route>

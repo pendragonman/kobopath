@@ -82,7 +82,7 @@ const page = (title, body) => `<!doctype html><html><head><meta charset="utf-8">
 <body style="margin:0;background:#f2f3f5;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#111827;">
 <div style="max-width:420px;margin:12vh auto;padding:24px;background:#fff;border-radius:18px;border:1px solid #e5e7eb;text-align:center;">
 <p style="font-size:20px;font-weight:800;margin:0 0 12px;">KoboPath</p>${body}</div></body></html>`;
-const label = (kind) => (kind === "weekly" ? "weekly summaries" : "bill reminders");
+const label = (kind) => (kind === "weekly" ? "weekly summaries" : "bill and debt reminders");
 
 notificationsRouter.get("/unsubscribe", (req, res) => {
   let claims;

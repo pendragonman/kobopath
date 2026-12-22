@@ -8,7 +8,7 @@ import { IconGoals, IconOverview, IconTransactions, IconWallet, IconUser } from 
 const TABS = [
   { to: "/", label: "Home", Icon: IconOverview },
   { to: "/transactions", label: "Activity", Icon: IconTransactions, also: ["/import", "/categories"] },
-  { to: "/budgets", label: "Plan", Icon: IconGoals, also: ["/recurring", "/goals", "/reports"] },
+  { to: "/budgets", label: "Plan", Icon: IconGoals, also: ["/recurring", "/goals", "/debts", "/reports"] },
   { to: "/accounts", label: "Accounts", Icon: IconWallet, also: ["/net-worth"] },
   { to: "/settings", label: "Me", Icon: IconUser, also: ["/alerts"] },
 ];
