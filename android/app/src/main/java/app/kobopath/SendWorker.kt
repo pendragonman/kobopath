@@ -1,11 +1,13 @@
 package app.kobopath
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
@@ -16,15 +18,61 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.text.NumberFormat
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
-// Sends queued bank SMS to KoboPath in small batches. WorkManager waits for a
-// connection and retries with backoff, so messages received offline are
-// added later instead of being lost.
+// Sends queued bank alerts to KoboPath in small batches. An alert is sent the
+// moment it arrives (Sender.now); this job is the safety net for when the
+// phone is offline or Android has stopped the app. It waits for a connection
+// and retries with backoff, so nothing is lost.
 class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val store = Store(applicationContext)
-        if (!store.connected) return@withContext Result.success()
+        if (Sender.flush(applicationContext)) Result.success() else Result.retry()
+    }
+
+    // Android 11 and older run urgent jobs with a small notification.
+    override suspend fun getForegroundInfo() = ForegroundInfo(4, Notify.sending(applicationContext))
+
+    companion object {
+        fun schedule(context: Context) {
+            val request = OneTimeWorkRequestBuilder<SendWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                // Urgent, so battery saving doesn't hold it back.
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
+                .build()
+            // Each alert gets its own job: queued one after another, a new alert
+            // would wait for an earlier one that is still retrying.
+            WorkManager.getInstance(context).enqueue(request)
+        }
+    }
+}
+
+object Sender {
+    private const val BATCH = 5
+    private val sending = Any()
+    private val background = Executors.newSingleThreadExecutor()
+
+    // Sends straight away, without waiting for Android to schedule a job.
+    fun now(context: Context) {
+        val app = context.applicationContext
+        background.execute {
+            try {
+                flush(app)
+            } catch (e: Exception) {
+                // the scheduled job tries again
+            }
+        }
+    }
+
+    // Sends everything in the queue. One at a time, so the same alert is never
+    // sent by two callers. False: try again later.
+    fun flush(context: Context): Boolean = synchronized(sending) { send(context) }
+
+    private fun send(context: Context): Boolean {
+        val store = Store(context)
+        if (!store.connected) return true
         var added = 0
         var already = 0
         var backfillRun = false
@@ -36,18 +84,18 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val response = try {
                 post(store, batch)
             } catch (e: Exception) {
-                return@withContext Result.retry()
+                return false
             }
             when {
                 response.first == 401 -> {
                     store.disconnect()
                     Notify.show(
-                        applicationContext, 2, "KoboPath disconnected",
+                        context, 2, "KoboPath disconnected",
                         "Open KoboPath → Bank alerts → Connect the app to start adding bank SMS again.",
                     )
-                    return@withContext Result.success()
+                    return true
                 }
-                response.first == 429 || response.first >= 500 -> return@withContext Result.retry()
+                response.first == 429 || response.first >= 500 -> return false
                 response.first >= 400 -> store.drop(batch.size) // a message the server won't take; skip it
                 else -> {
                     val results = JSONObject(response.second).optJSONArray("results") ?: JSONArray()
@@ -58,7 +106,7 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                             added += 1
                             val line = describe(r)
                             store.lastAdded = line
-                            if (!batch[i].backfill) Notify.show(applicationContext, line.hashCode(), "Added to KoboPath", line)
+                            if (!batch[i].backfill) Notify.show(context, line.hashCode(), "Added to KoboPath", line)
                         } else if (r.optString("status") == "duplicate" || r.optBoolean("repeat")) {
                             already += 1
                         }
@@ -73,9 +121,9 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 append(if (added == 1) "1 transaction added" else "$added transactions added")
                 if (already > 0) append(" · $already already in KoboPath")
             }
-            Notify.show(applicationContext, 3, "Bank SMS imported", text)
+            Notify.show(context, 3, "Bank SMS imported", text)
         }
-        Result.success()
+        return true
     }
 
     private fun post(store: Store, batch: List<Pending>): Pair<Int, String> {
@@ -121,16 +169,5 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             else -> " · $account"
         }
         return (if (money.isEmpty()) what else "$sign$money · $what") + where
-    }
-
-    companion object {
-        private const val BATCH = 10
-
-        fun schedule(context: Context) {
-            val request = OneTimeWorkRequestBuilder<SendWorker>()
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .build()
-            WorkManager.getInstance(context).enqueueUniqueWork("send-sms", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
-        }
     }
 }

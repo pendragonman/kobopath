@@ -1,6 +1,7 @@
 package app.kobopath
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -25,6 +26,16 @@ object Notify {
                 },
             )
         }
+    }
+
+    // Shown for a moment on Android 11 and older while an alert is being sent.
+    fun sending(context: Context): Notification {
+        ensureChannel(context)
+        return NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("Adding a bank alert…")
+            .setSilent(true)
+            .build()
     }
 
     fun show(context: Context, id: Int, title: String, text: String) {

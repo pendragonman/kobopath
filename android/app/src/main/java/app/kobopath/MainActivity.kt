@@ -3,6 +3,7 @@ package app.kobopath
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -11,8 +12,10 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.provider.Telephony
+import android.text.format.DateUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -61,6 +64,8 @@ class MainActivity : Activity() {
         if (store.connected) {
             CheckIn.schedule(this)
             CheckIn.now(this) { runOnUiThread { render() } }
+            // Anything still waiting goes now.
+            if (store.queued() > 0) Sender.now(this)
         }
     }
 
@@ -147,7 +152,7 @@ class MainActivity : Activity() {
     private fun render() {
         content.removeAllViews()
         content.addView(text("KoboPath", 30f, Color.WHITE, bold = true, serif = true))
-        content.addView(text("Bank SMS, added automatically", 15f, MUTED).also { it.setPadding(0, dp(4), 0, dp(22)) })
+        content.addView(text("Bank alerts, added automatically", 15f, MUTED).also { it.setPadding(0, dp(4), 0, dp(22)) })
 
         newerVersion?.let {
             content.addView(card {
@@ -203,6 +208,46 @@ class MainActivity : Activity() {
             }
         })
 
+        // Battery saving is the usual reason alerts arrive late or not at all.
+        val awake = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        content.addView(card {
+            addView(step(4, "Keep KoboPath awake", awake,
+                if (awake) "Battery saving won’t delay your alerts."
+                else "Your phone puts apps to sleep to save battery, which makes alerts late. KoboPath only wakes up when a bank alert arrives."))
+            if (!awake) {
+                addView(button("Allow", primary = connected && permitted && reading) { stayAwake() })
+                addView(text(
+                    "On Samsung also check Settings → Battery → Background usage limits: KoboPath should not be under “Sleeping” or “Deep sleeping” apps.",
+                    13f, MUTED,
+                ).also { it.setPadding(0, dp(10), 0, 0) })
+            }
+        })
+
+        val seen = store.seen()
+        if (connected && reading) {
+            content.addView(card {
+                addView(text("Bank notifications seen", 17f, Color.WHITE, bold = true))
+                if (seen.isEmpty()) {
+                    addView(text("None yet. The next one from a bank app shows here, with what happened to it.", 14f, MUTED)
+                        .also { it.setPadding(0, dp(6), 0, 0) })
+                }
+                for (item in seen) {
+                    val time = DateUtils.formatDateTime(
+                        this@MainActivity, item.at,
+                        DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL,
+                    )
+                    addView(text("${item.app} · $time", 14f, Color.WHITE).also { it.setPadding(0, dp(10), 0, 0) })
+                    addView(text(item.outcome, 13f, MUTED))
+                }
+                if (seen.any { it.outcome.contains("Android hid") }) {
+                    addView(text(
+                        "Android is hiding some messages from KoboPath. In Settings → Notifications → Advanced settings, turn off “Enhanced notifications” (or “Notification assistant”).",
+                        13f, WARN,
+                    ).also { it.setPadding(0, dp(10), 0, 0) })
+                }
+            })
+        }
+
         if (connected && permitted) {
             content.addView(card {
                 addView(text("Add your recent bank SMS", 17f, Color.WHITE, bold = true))
@@ -240,6 +285,14 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun stayAwake() {
+        try {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        } catch (e: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+    }
+
     // The last 30 days of bank SMS, sent in the background.
     private fun importRecent() {
         Toast.makeText(this, "Looking through your SMS…", Toast.LENGTH_SHORT).show()
@@ -269,6 +322,7 @@ class MainActivity : Activity() {
                 } else {
                     store.enqueue(found)
                     SendWorker.schedule(this)
+                    Sender.now(this)
                     Toast.makeText(this, "Adding ${found.size} bank SMS. You’ll get a notification when it’s done.", Toast.LENGTH_LONG).show()
                 }
                 render()

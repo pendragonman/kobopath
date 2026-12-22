@@ -49,7 +49,7 @@ jobs:
         env:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           VERSION_CODE: ${{ github.run_number }}
-        run: gradle -p android assembleRelease --no-daemon
+        run: gradle -p android testReleaseUnitTest assembleRelease --no-daemon
 
       - name: Keep the app with this run
         run: |

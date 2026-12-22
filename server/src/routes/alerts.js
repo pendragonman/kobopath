@@ -95,6 +95,27 @@ alertsRouter.get(
   })
 );
 
+// What alerts added since a moment: open pages ask every so often, so new
+// transactions appear by themselves. Without ?since, just the server's time.
+alertsRouter.get(
+  "/new",
+  asyncHandler(async (req, res) => {
+    const now = new Date();
+    const since = new Date(String(req.query.since || ""));
+    if (Number.isNaN(since.getTime())) return res.json({ now, items: [] });
+    try {
+      const items = await prisma.bankAlert.findMany({
+        where: { userId: req.userId, status: "imported", source: { not: "paste" }, createdAt: { gt: since, lte: now } },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+      });
+      res.json({ now, items: items.map(present) });
+    } catch (err) {
+      return notReady(res, err);
+    }
+  })
+);
+
 alertsRouter.post(
   "/address/regenerate",
   asyncHandler(async (req, res) => {

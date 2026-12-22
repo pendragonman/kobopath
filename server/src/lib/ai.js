@@ -46,7 +46,7 @@ export class AiError extends Error {
 // them.
 export const maskDigits = (text) => String(text ?? "").replace(/\d{6,}/g, (run) => "#".repeat(run.length));
 
-async function ask({ system, user, schema, maxTokens = 16000 }) {
+async function ask({ system, user, schema, maxTokens = 16000, timeout }) {
   let response;
   try {
     response = await getClient().messages.parse({
@@ -56,7 +56,7 @@ async function ask({ system, user, schema, maxTokens = 16000 }) {
       output_config: { effort: "low", format: zodOutputFormat(schema) },
       system,
       messages: [{ role: "user", content: user }],
-    });
+    }, timeout ? { timeout, maxRetries: 1 } : undefined);
   } catch (err) {
     if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
       console.error("AI request rejected: check ANTHROPIC_API_KEY", err.status);
@@ -108,6 +108,7 @@ export async function suggestCategories(rows, categories, fallback) {
       `When a line is too vague to tell, use "${fallback}". Return one item per input line, keeping its number i.`,
     user: `Categories:\n${list}\n\nTransactions (i, direction, amount, narration):\n${lines}`,
     schema: CategoriesOut,
+    timeout: rows.length === 1 ? 12_000 : undefined, // one live alert: don't keep the phone waiting
   });
 
   const byName = new Map(categories.map((c) => [c.name.toLowerCase(), c]));
@@ -186,6 +187,7 @@ export async function readAlertWithAI(text) {
     user: masked,
     schema: AlertOut,
     maxTokens: 2000,
+    timeout: 15_000, // a phone is waiting for the answer
   });
   if (!out.is_transaction || !out.type || !out.amount || out.amount <= 0) return null;
   return { type: out.type, amount: Math.round(out.amount * 100) / 100, description: out.description?.slice(0, 200) || null, date: out.date };

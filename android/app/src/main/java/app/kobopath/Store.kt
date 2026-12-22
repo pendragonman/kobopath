@@ -12,7 +12,13 @@ data class Pending(
     val source: String = "sms",
 )
 
-// Connection details and the queue of SMS waiting to be sent.
+// A bank app notification that was looked at, and what happened to it. Only
+// the app's name and the outcome are kept, never the message.
+data class Seen(val at: Long, val app: String, val outcome: String)
+
+// Connection details and the queue of alerts waiting to be sent. The SMS
+// reader, the notification reader and the sender each have their own Store,
+// so the queue is guarded by one lock shared by all of them.
 class Store(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("kobopath", Context.MODE_PRIVATE)
 
@@ -32,11 +38,10 @@ class Store(context: Context) {
     val connected: Boolean get() = !token.isNullOrBlank() && !api.isNullOrBlank()
 
     fun disconnect() {
-        prefs.edit().remove("token").remove("api").remove("name").remove("queue").apply()
+        prefs.edit().remove("token").remove("api").remove("name").remove("queue").remove("seen").apply()
     }
 
-    @Synchronized
-    fun enqueue(items: List<Pending>) {
+    fun enqueue(items: List<Pending>): Unit = synchronized(LOCK) {
         val queue = readQueue()
         for (item in items) {
             queue.put(
@@ -48,13 +53,13 @@ class Store(context: Context) {
                     .put("source", item.source),
             )
         }
-        prefs.edit().putString("queue", queue.toString()).apply()
+        // commit, not apply: Android may stop the app right after this.
+        prefs.edit().putString("queue", queue.toString()).commit()
     }
 
-    @Synchronized
-    fun peek(max: Int): List<Pending> {
+    fun peek(max: Int): List<Pending> = synchronized(LOCK) {
         val queue = readQueue()
-        return (0 until minOf(max, queue.length())).map { i ->
+        (0 until minOf(max, queue.length())).map { i ->
             val o = queue.getJSONObject(i)
             Pending(
                 o.getString("text"),
@@ -66,21 +71,50 @@ class Store(context: Context) {
         }
     }
 
-    @Synchronized
-    fun drop(count: Int) {
+    fun drop(count: Int): Unit = synchronized(LOCK) {
         val queue = readQueue()
         val rest = JSONArray()
         for (i in count until queue.length()) rest.put(queue.get(i))
-        prefs.edit().putString("queue", rest.toString()).apply()
+        prefs.edit().putString("queue", rest.toString()).commit()
     }
 
-    @Synchronized
-    fun queued(): Int = readQueue().length()
+    fun queued(): Int = synchronized(LOCK) { readQueue().length() }
 
-    private fun readQueue(): JSONArray =
+    // Notifications already dealt with, so catching up after a restart doesn't
+    // send them again. Returns false if this one was handled before.
+    fun firstSight(id: String): Boolean = synchronized(LOCK) {
+        val known = prefs.getString("handled", "").orEmpty().split("\n").filter { it.isNotEmpty() }
+        if (id in known) return@synchronized false
+        prefs.edit().putString("handled", (known + id).takeLast(80).joinToString("\n")).commit()
+        true
+    }
+
+    fun addSeen(app: String, outcome: String): Unit = synchronized(LOCK) {
+        val list = JSONArray()
+        list.put(JSONObject().put("at", System.currentTimeMillis()).put("app", app).put("outcome", outcome))
+        val old = readArray("seen")
+        for (i in 0 until minOf(old.length(), 7)) list.put(old.get(i))
+        prefs.edit().putString("seen", list.toString()).apply()
+    }
+
+    fun seen(): List<Seen> = synchronized(LOCK) {
+        val list = readArray("seen")
+        (0 until list.length()).map { i ->
+            val o = list.getJSONObject(i)
+            Seen(o.getLong("at"), o.getString("app"), o.getString("outcome"))
+        }
+    }
+
+    private fun readQueue(): JSONArray = readArray("queue")
+
+    private fun readArray(key: String): JSONArray =
         try {
-            JSONArray(prefs.getString("queue", "[]"))
+            JSONArray(prefs.getString(key, "[]"))
         } catch (e: Exception) {
             JSONArray()
         }
+
+    private companion object {
+        val LOCK = Any()
+    }
 }
