@@ -173,7 +173,30 @@
   transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .wallet li:last-child .wallet-card { height: 112px; }
-.wallet-card:hover, .wallet-card:focus-visible { transform: translateY(-6px); }
+.wallet-card:focus-visible { transform: translateY(-6px); }
+@media (hover: hover) { button.wallet-card:hover { transform: translateY(-6px); } }
+button.wallet-card:active { transform: scale(0.97); transition-duration: 0.1s; }
+/* Dealt onto the table one after the other, then a light passes over them. */
+.wallet li { animation: card-deal 0.62s cubic-bezier(0.3, 1.35, 0.5, 1) backwards; animation-delay: calc(var(--i, 0) * 75ms); }
+@keyframes card-deal { from { opacity: 0; transform: translateY(150px) rotate(5deg) scale(0.9); } to { opacity: 1; transform: none; } }
+.wallet-card { position: relative; overflow: hidden; }
+.wallet .wallet-card::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; transform: translateX(-110%);
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.26) 50%, transparent 65%);
+  animation: card-shine 0.9s ease-out calc(480ms + var(--i, 0) * 110ms);
+}
+@keyframes card-shine { from { transform: translateX(-110%); } to { transform: translateX(110%); } }
+.wallet .money, .acct-total .money { font-variant-numeric: tabular-nums; }
+/* The tapped card is out of the stack; the rest step back. */
+.wallet .is-out .wallet-card, .wallet-card.is-away { opacity: 0; }
+.wallet .is-out .wallet-card { transition: none; }
+.wallet.is-picked li:not(.is-out) .wallet-card { transform: translateY(16px) scale(0.95); }
+.wallet-card.is-full { height: 128px; box-shadow: none; }
+.wallet-card.is-flying {
+  position: fixed; top: 0; left: 0; z-index: 60; margin: 0; opacity: 1; pointer-events: none; transition: none; will-change: transform, width, height;
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+}
+.wallet-card.is-flying::after { content: none; }
 .wallet-card.skeleton { height: 112px; box-shadow: none; }
 .wallet-top { display: flex; justify-content: space-between; gap: 12px; font-size: 16px; }
 .wallet-top strong:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -222,6 +245,13 @@
 .two-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sheet-grab { display: none; }
 .sheet-figure { margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.2; color: var(--text-h); }
+.sheet-since { margin-top: 12px; }
+.sheet-loading { display: flex; flex-direction: column; gap: 8px; padding-bottom: 31px; }
+.sheet-loading .skeleton { height: 69px; border-radius: 14px; }
+.modal-backdrop.is-closing { animation: sheet-fade 0.3s ease forwards; }
+@keyframes sheet-fade { to { background-color: transparent; } }
+.modal-backdrop.is-closing .modal-sheet { animation: sheet-away 0.24s ease-in forwards; }
+@keyframes sheet-away { to { opacity: 0; transform: scale(0.96) translateY(12px); } }
 .sheet-text { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
 .sheet-link { display: inline-block; padding: 12px 2px 0; color: var(--accent); font-weight: 600; font-size: 14px; text-decoration: none; }
 .modal-sheet .modal-actions .btn { flex: 1; }
@@ -232,6 +262,7 @@
     padding: 10px 20px calc(22px + env(safe-area-inset-bottom, 0px));
     animation: sheet-up 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
+  .modal-backdrop.is-closing .modal-sheet { animation: sheet-down 0.24s ease-in forwards; }
   .sheet-grab { display: block; flex-shrink: 0; width: 40px; height: 4px; margin: 0 auto; border-radius: 2px; background: var(--border); }
 
   /* Five tabs have to fit a 360px phone. */
@@ -242,6 +273,6 @@
   .bottom-tab[href="/budgets"].is-active svg circle:nth-of-type(2) { transform: scale(0.75); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .modal-sheet { animation: none; }
+  .modal-sheet, .wallet li, .wallet .wallet-card::after { animation: none; }
   .tx-main, .wallet-card, .bar > span, .column-bar { transition: none; }
 }
