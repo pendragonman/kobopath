@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
 import { formatMoney, todayKey } from "../format";
+import { flyCard, lessMotion } from "../motion";
 import Banner from "../components/Banner";
 import HomeCurrencyTag from "../components/HomeCurrencyTag";
 import Modal from "../components/Modal";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useToast } from "../components/Toast";
 import Money from "../components/Money";
+import MoneyCount from "../components/MoneyCount";
 import { ScreenHead, MenuList, MenuSheet } from "../components/Screen";
 import { TxRow } from "../components/TxList";
 import { accountColour } from "../components/AccountCards";
@@ -44,9 +46,81 @@ function emptyTransfer(accounts = []) {
   };
 }
 
+const bankStyle = (account) => ({ "--bank": accountColour(account.name) });
+
+function CardFace({ account, children }) {
+  return (
+    <>
+      <span className="wallet-top">
+        <strong>{account.name}</strong>
+        <strong>{children}</strong>
+      </span>
+      <span className="wallet-type">{TYPE_LABELS[account.type] || account.type}</span>
+    </>
+  );
+}
+
+// A card in the stack. It bumps when its balance changes (a new alert).
+function WalletCard({ account, currency, index, out, onOpen }) {
+  const ref = useRef(null);
+  const balance = useRef(account.balance);
+  useEffect(() => {
+    if (balance.current === account.balance) return;
+    balance.current = account.balance;
+    if (lessMotion()) return;
+    ref.current?.animate?.(
+      [{ transform: "none" }, { transform: "translateY(-12px) scale(1.03)", offset: 0.35 }, { transform: "none" }],
+      { duration: 650, easing: "cubic-bezier(0.3, 0.7, 0.3, 1)" }
+    );
+  }, [account.balance]);
+
+  return (
+    <li className={out ? "is-out" : ""} style={{ "--i": Math.min(index, 8) }}>
+      <button type="button" className="wallet-card" ref={ref} style={bankStyle(account)} onClick={() => onOpen(ref.current)}>
+        <CardFace account={account}>
+          <MoneyCount amount={account.balance} currency={currency} />
+        </CardFace>
+      </button>
+    </li>
+  );
+}
+
 // One account: its balance, latest payments, and everything you can do to it.
-function AccountSheet({ account, currency, canTransfer, onClose, onEdit, onTransfer, onArchive, onDelete }) {
+// from: the card it was opened from. That card flies out of the stack into
+// the sheet, and back when it's closed.
+function AccountSheet({ account, currency, from, canTransfer, onClosing, onClose, onEdit, onTransfer, onArchive, onDelete }) {
   const navigate = useNavigate();
+  const cardRef = useRef(null);
+  const stopFlight = useRef(null);
+  const leaving = useRef(false);
+  const [landed, setLanded] = useState(() => !from || lessMotion());
+  const [closing, setClosing] = useState(false);
+
+  useLayoutEffect(() => {
+    if (from?.isConnected && cardRef.current && !lessMotion()) {
+      stopFlight.current = flyCard(from, cardRef.current, () => setLanded(true));
+    }
+    return () => stopFlight.current?.();
+  }, [from]);
+
+  const close = useCallback(() => {
+    if (leaving.current) return;
+    if (lessMotion() || !cardRef.current) {
+      onClose();
+      return;
+    }
+    leaving.current = true;
+    setClosing(true);
+    onClosing();
+    stopFlight.current?.();
+    if (from?.isConnected) {
+      stopFlight.current = flyCard(cardRef.current, from, onClose, 360);
+      setLanded(false);
+    } else {
+      const timer = setTimeout(onClose, 240);
+      stopFlight.current = () => clearTimeout(timer);
+    }
+  }, [from, onClose, onClosing]);
   const [items, setItems] = useState(null);
   useEffect(() => {
     let cancelled = false;
@@ -61,17 +135,27 @@ function AccountSheet({ account, currency, canTransfer, onClose, onEdit, onTrans
   const all = `/transactions?account=${account.id}`;
 
   return (
-    <Modal title={account.name} onClose={onClose} closeOnBackdrop sheet>
+    <Modal title={account.name} onClose={close} closing={closing} closeOnBackdrop sheet>
       <div>
-        <p className="sheet-figure">
-          <Money amount={Math.abs(account.balance)} currency={currency} sign={account.balance < 0 ? "−" : ""} />
-        </p>
-        <p className="muted">
-          {TYPE_LABELS[account.type] || account.type} · started with {account.openingBalance < 0 ? "−" : ""}
+        <div className={`wallet-card is-full${landed ? "" : " is-away"}`} ref={cardRef} style={bankStyle(account)}>
+          <CardFace account={account}>
+            <Money amount={Math.abs(account.balance)} currency={currency} sign={account.balance < 0 ? "−" : ""} />
+          </CardFace>
+        </div>
+        <p className="muted sheet-since">
+          Started with {account.openingBalance < 0 ? "−" : ""}
           {formatMoney(Math.abs(account.openingBalance), currency)}, {account.movement < 0 ? "down" : "up"}{" "}
           {formatMoney(Math.abs(account.movement), currency)} since
         </p>
       </div>
+      {/* Holds the space, so the sheet doesn't jump when they arrive. */}
+      {items === null && account.movement !== 0 && (
+        <div className="sheet-loading" aria-hidden="true">
+          {[0, 1, 2, 3].map((n) => (
+            <span className="skeleton" key={n} />
+          ))}
+        </div>
+      )}
       {items?.length > 0 && (
         <div>
           <ul className="list-group tx-list">
@@ -120,6 +204,14 @@ function Accounts() {
   const [transferring, setTransferring] = useState(false);
 
   const [openId, setOpenId] = useState(null);
+  const [openFrom, setOpenFrom] = useState(null); // the card that was tapped
+  const [closing, setClosing] = useState(false);
+  const closeSheet = useCallback(() => {
+    setOpenId(null);
+    setOpenFrom(null);
+    setClosing(false);
+  }, []);
+  const startClosing = useCallback(() => setClosing(true), []);
   const [menu, setMenu] = useState(false);
   const [sorting, setSorting] = useState(false);
   const [claimTo, setClaimTo] = useState("");
@@ -323,7 +415,7 @@ function Accounts() {
         <div className="acct-total">
           <span>Everything you have</span>
           <strong>
-            <Money amount={Math.abs(data.totalBalance)} currency={currency} sign={data.totalBalance < 0 ? "−" : ""} />
+            <MoneyCount amount={data.totalBalance} currency={currency} />
           </strong>
         </div>
       )}
@@ -341,24 +433,19 @@ function Accounts() {
       )}
 
       {activeAccounts.length > 0 && (
-        <ul className="wallet">
-          {activeAccounts.map((account) => (
-            <li key={account.id}>
-              <button
-                type="button"
-                className="wallet-card"
-                style={{ "--bank": accountColour(account.name) }}
-                onClick={() => setOpenId(account.id)}
-              >
-                <span className="wallet-top">
-                  <strong>{account.name}</strong>
-                  <strong>
-                    <Money amount={Math.abs(account.balance)} currency={currency} sign={account.balance < 0 ? "−" : ""} />
-                  </strong>
-                </span>
-                <span className="wallet-type">{TYPE_LABELS[account.type] || account.type}</span>
-              </button>
-            </li>
+        <ul className={`wallet${opened && openFrom && !closing ? " is-picked" : ""}`}>
+          {activeAccounts.map((account, index) => (
+            <WalletCard
+              key={account.id}
+              account={account}
+              currency={currency}
+              index={index}
+              out={Boolean(openFrom) && openId === account.id}
+              onOpen={(card) => {
+                setOpenFrom(card);
+                setOpenId(account.id);
+              }}
+            />
           ))}
         </ul>
       )}
@@ -414,8 +501,10 @@ function Accounts() {
         <AccountSheet
           account={opened}
           currency={currency}
+          from={openFrom}
           canTransfer={activeAccounts.length > 1}
-          onClose={() => setOpenId(null)}
+          onClosing={startClosing}
+          onClose={closeSheet}
           onEdit={() => openEdit(opened)}
           onTransfer={() => openTransfer(opened.id)}
           onArchive={() => toggleArchived(opened)}

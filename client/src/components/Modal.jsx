@@ -10,7 +10,8 @@ function visibleItems(root) {
 }
 
 // sheet: slides up from the bottom on phones (a menu, details, filters).
-function Modal({ title, onClose, closeOnBackdrop = false, sheet = false, children }) {
+// closing: play the way out; the parent removes the dialog afterwards.
+function Modal({ title, onClose, closeOnBackdrop = false, sheet = false, closing = false, children }) {
   const titleId = useId();
   const dialogRef = useRef(null);
   const restoreRef = useRef(null);
@@ -58,7 +59,7 @@ function Modal({ title, onClose, closeOnBackdrop = false, sheet = false, childre
 
   return (
     <div
-      className={`modal-backdrop${sheet ? " is-sheet" : ""}`}
+      className={`modal-backdrop${sheet ? " is-sheet" : ""}${closing ? " is-closing" : ""}`}
       onMouseDown={(e) => {
         if (closeOnBackdrop && e.target === e.currentTarget) onClose?.();
       }}
