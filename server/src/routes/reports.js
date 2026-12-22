@@ -5,6 +5,7 @@ import asyncHandler from "../lib/asyncHandler.js";
 import { buildNetWorth } from "../lib/netWorth.js";
 import { buildInsights } from "../lib/insights.js";
 import { activeRecurringFor } from "./recurring.js";
+import { debtNotes, debtsFor } from "../lib/debts.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -140,13 +141,14 @@ router.get(
     const since = new Date(now.getFullYear(), now.getMonth() - 3, 1);
     const month = now.getMonth() + 1;
     const year = now.getFullYear();
-    const [txs, budgets, recurring] = await Promise.all([
+    const [txs, budgets, recurring, debts] = await Promise.all([
       prisma.transaction.findMany({
         where: { userId: req.userId, transferGroupId: null, date: { gte: since } },
         select: { id: true, date: true, type: true, amount: true, category: true, description: true },
       }),
       prisma.budget.findMany({ where: { userId: req.userId, month, year } }),
       activeRecurringFor(req.userId).catch(() => []),
+      debtsFor(req.userId, now).catch(() => []),
     ]);
     const monthStart = new Date(year, month - 1, 1);
     const spentBy = new Map();
@@ -160,6 +162,7 @@ router.get(
         txs,
         budgets: budgets.map((b) => ({ category: b.category, limit: Number(b.limitAmount), spent: spentBy.get(b.category) || 0 })),
         recurring,
+        notes: debtNotes(debts),
         today: now,
       }),
     });

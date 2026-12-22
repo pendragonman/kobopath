@@ -4,16 +4,17 @@ import { isMissingTable } from "./categories.js";
 import { isDemoEmail } from "./demo.js";
 import { sendUserEmail } from "./mailer.js";
 import { activeRecurringFor, safeToSpendFor } from "../routes/recurring.js";
-import { buildWeekly, renderWeekly, billsDueSoon, billKey, renderBills, lagosWeekday } from "./digest.js";
+import { buildWeekly, renderWeekly, billsDueSoon, billKey, renderBills, renderDebts, lagosWeekday } from "./digest.js";
+import { debtKey, debtsFor, debtsToRemind } from "./debts.js";
 
-// The daily email job (run by Vercel Cron each morning): bill reminders any
-// day, the weekly summary on Mondays. Everything sent is recorded in
+// The daily email job (run by Vercel Cron each morning): bill and debt
+// reminders any day, the weekly summary on Mondays. Everything sent is recorded in
 // EmailPrefs so a rerun never sends the same email twice.
 
 const DAY = 86400000;
 const WEEK_GAP = 6 * DAY;
 const TIME_BUDGET_MS = 45_000; // the function may run for 60s
-const KEEP_BILL_KEYS = 60;
+const KEEP_KEYS = 200; // bills and debts already reminded about
 
 export const DEFAULT_PREFS = { weekly: true, bills: true, lastWeeklyAt: null, billsSent: [] };
 
@@ -61,7 +62,7 @@ export async function sendWeekly(user, { apiBase, now = new Date(), force = fals
 
 export async function runDaily({ apiBase, now = new Date() }) {
   const started = Date.now();
-  const summary = { weekly: 0, bills: 0, skipped: 0, failed: 0, unfinished: 0 };
+  const summary = { weekly: 0, bills: 0, debts: 0, skipped: 0, failed: 0, unfinished: 0 };
 
   let prefsRows;
   try {
@@ -102,8 +103,16 @@ export async function runDaily({ apiBase, now = new Date() }) {
           const links = linksFor(user.id, "bills", apiBase);
           const mail = await renderBills(due, user, links, safe);
           await sendUserEmail({ to: user.email, ...mail, unsubscribeUrl: links.unsubUrl });
-          update.billsSent = [...due.map(billKey), ...(prefs.billsSent || [])].slice(0, KEEP_BILL_KEYS);
+          update.billsSent = [...due.map(billKey), ...(prefs.billsSent || [])].slice(0, KEEP_KEYS);
           summary.bills += 1;
+        }
+        const debts = debtsToRemind(await debtsFor(user.id, now).catch(() => [])).filter((d) => !sent.has(debtKey(d)));
+        if (debts.length) {
+          const links = linksFor(user.id, "bills", apiBase);
+          const mail = await renderDebts(debts, user, links);
+          await sendUserEmail({ to: user.email, ...mail, unsubscribeUrl: links.unsubUrl });
+          update.billsSent = [...debts.map(debtKey), ...(update.billsSent || prefs.billsSent || [])].slice(0, KEEP_KEYS);
+          summary.debts += 1;
         }
       }
       const weeklyDue = !prefs.lastWeeklyAt || now - new Date(prefs.lastWeeklyAt) > WEEK_GAP;

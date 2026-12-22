@@ -227,6 +227,20 @@ export function IconTag(props) {
   );
 }
 
+// Two people, money passing between them.
+export function IconHandshake(props) {
+  return (
+    <svg {...base(props)}>
+      <circle cx="6" cy="7" r="3" />
+      <circle cx="18" cy="7" r="3" />
+      <path d="M4 15h15" />
+      <path d="M16 12l3 3-3 3" />
+      <path d="M9 21l-3-3" />
+      <path d="M6 18h6" />
+    </svg>
+  );
+}
+
 export function IconRepeat(props) {
   return (
     <svg {...base(props)}>

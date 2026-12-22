@@ -41,6 +41,17 @@ export function insightWords(item, money) {
       const when = item.overdue ? "looks overdue" : `due ${item.daysUntil === 0 ? "today" : item.daysUntil === 1 ? "tomorrow" : `in ${item.daysUntil} days`}`;
       return { short: `${item.name} ${when}: ${money(item.amount)}`, title: `${item.name} ${when}`, text: `${money(item.amount)}. Make sure it’s in the account it’s paid from.`, to: "/recurring" };
     }
+    case "debt_due": {
+      const days = item.daysUntil;
+      const when = days < 0 ? `${-days} day${days === -1 ? "" : "s"} late` : days === 0 ? "due today" : days === 1 ? "due tomorrow" : `due in ${days} days`;
+      const mine = item.direction === "I_OWE";
+      return {
+        short: `${mine ? `You owe ${item.person}` : `${item.person} owes you`} ${money(item.amount)}, ${when}`,
+        title: mine ? `You owe ${item.person}, ${when}` : `${item.person} owes you, ${when}`,
+        text: `${money(item.amount)} left to ${mine ? "pay" : "collect"}. Record it when it’s paid.`,
+        to: "/debts",
+      };
+    }
     case "category_up":
       return { short: `${item.category} spending up ${item.pct}% this month`, title: `${item.category} spending is up ${item.pct}%`, text: `${money(item.spent)} so far this month; usually about ${money(item.usual)} by now.`, to: `/transactions?category=${encodeURIComponent(item.category)}` };
     case "category_down":

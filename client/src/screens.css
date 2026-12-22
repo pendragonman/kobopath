@@ -20,7 +20,7 @@
 .round-btn:disabled { opacity: 0.5; cursor: default; }
 
 /* Chips: one row that scrolls sideways under a thumb */
-.chip-row { display: flex; gap: 8px; margin: 0 -20px 14px; padding: 2px 20px; overflow-x: auto; scrollbar-width: none; }
+.chip-row { position: relative; display: flex; gap: 8px; margin: 0 -20px 14px; padding: 2px 20px; overflow-x: auto; scrollbar-width: none; }
 .chip-row::-webkit-scrollbar { display: none; }
 .chip-row.is-wrap { flex-wrap: wrap; margin: 0; padding: 0; overflow: visible; }
 .chip {
@@ -52,6 +52,9 @@
 .hero-card strong { color: #fff; }
 .hero-card.skeleton { display: block; }
 .hero-figure { font-size: clamp(30px, 9vw, 40px); font-weight: 800; line-height: 1.15; letter-spacing: -0.03em; overflow-wrap: anywhere; }
+.debt-totals { flex-flow: row wrap; gap: 12px 24px; }
+.debt-totals > div { flex: 1 1 auto; min-width: 40%; }
+.debt-totals strong { display: block; font-size: clamp(18px, 5.6vw, 26px); letter-spacing: -0.02em; white-space: nowrap; }
 .hero-line { font-size: 19px; letter-spacing: -0.01em; }
 .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #6ee7b7; }
 .is-over .hero-top { color: #fbbf24; }

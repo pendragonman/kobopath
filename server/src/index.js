@@ -16,6 +16,7 @@ import { notificationsRouter, cronRouter } from "./routes/notifications.js";
 import importRoutes from "./routes/imports.js";
 import budgetRoutes from "./routes/budgets.js";
 import goalRoutes from "./routes/goals.js";
+import debtRoutes from "./routes/debts.js";
 import reportRoutes from "./routes/reports.js";
 
 process.on("unhandledRejection", (err) => {
@@ -78,6 +79,7 @@ app.use("/api/alerts", alertsRouter);
 app.use("/api/import", importRoutes);
 app.use("/api/budgets", budgetRoutes);
 app.use("/api/goals", goalRoutes);
+app.use("/api/debts", debtRoutes);
 app.use("/api/reports", reportRoutes);
 app.use("/api/notifications", notificationsRouter);
 app.use("/api/cron", cronRouter);

@@ -44,6 +44,7 @@ model User {
   transactions Transaction[]
   budgets      Budget[]
   goals        SavingsGoal[]
+  debts        Debt[]
   accounts     Account[]
   rules        CategoryRule[]
   categories   Category[]
@@ -130,6 +131,36 @@ model SavingsGoal {
   currentAmount  Decimal   @default(0) @db.Decimal(14, 2)
   targetDate     DateTime?
   createdAt      DateTime  @default(now())
+}
+
+// Money lent to someone or borrowed from them. What's left is the amount
+// minus the payments (lib/debts.js).
+model Debt {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  person    String
+  // "OWED_TO_ME" or "I_OWE"
+  direction String
+  amount    Decimal   @db.Decimal(14, 2)
+  note      String?
+  dueDate   DateTime?
+  createdAt DateTime  @default(now())
+
+  payments DebtPayment[]
+
+  @@index([userId])
+}
+
+model DebtPayment {
+  id        String   @id @default(uuid())
+  debtId    String
+  debt      Debt     @relation(fields: [debtId], references: [id], onDelete: Cascade)
+  amount    Decimal  @db.Decimal(14, 2)
+  date      DateTime
+  createdAt DateTime @default(now())
+
+  @@index([debtId])
 }
 
 // A keyword rule that assigns a category by looking inside the description.

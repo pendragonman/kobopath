@@ -268,3 +268,32 @@ export async function renderBills(bills, user, links, safe) {
       : `${bills.length} bills due soon (${money(total)})`;
   return { subject, text, html: wrap(html, { ...links, why: "You get these a couple of days before a bill is due because bill reminders are on." }) };
 }
+
+// ---------- Debt reminders ----------
+
+const debtWhen = (days) =>
+  days === 0 ? "due today" : days === 1 ? "due tomorrow" : days > 1 ? `due in ${days} days` : `${-days} day${days === -1 ? "" : "s"} late`;
+
+// debts: from debtsToRemind (lib/debts.js).
+export async function renderDebts(debts, user, links) {
+  const money = await moneyFormatter(user.currency);
+  const first = String(user.name || "").split(/\s+/)[0] || "there";
+  const words = (d) => (d.direction === "I_OWE" ? `You owe ${d.person}` : `${d.person} owes you`);
+
+  let html = `<p style="margin:0;font-size:15px;">Hi ${esc(first)}, a reminder about money that’s due:</p>
+    <table role="presentation" width="100%" style="margin-top:10px;border-collapse:collapse;">`;
+  for (const d of debts) html += row(`${esc(words(d))} <span style="color:#9ca3af;">· ${esc(debtWhen(d.daysUntil))}</span>`, esc(money(d.left)));
+  html += `</table><p style="margin:12px 0 0;font-size:13px;color:#6b7280;">Already paid? Record it on the Debts page and these reminders stop.</p>`;
+
+  const text = [
+    `Hi ${first}, a reminder about money that's due:`,
+    ...debts.map((d) => `- ${words(d)} ${money(d.left)}, ${debtWhen(d.daysUntil)}`),
+    ``,
+    `Already paid? Record it on the Debts page: ${links.appUrl}/debts`,
+    `Email settings: ${links.manageUrl}`,
+    `Unsubscribe: ${links.unsubUrl}`,
+  ].join("\n");
+
+  const subject = debts.length === 1 ? `${words(debts[0])} ${money(debts[0].left)}, ${debtWhen(debts[0].daysUntil)}` : `${debts.length} debts to sort out`;
+  return { subject, text, html: wrap(html, { ...links, why: "You get these when a debt you wrote down is due because bill and debt reminders are on." }) };
+}

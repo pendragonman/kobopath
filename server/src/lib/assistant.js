@@ -7,6 +7,7 @@ import { BASE_CURRENCY, rateFor } from "./fx.js";
 import { safeToSpendFor } from "../routes/recurring.js";
 import { buildProposal, ProposalError } from "./proposals.js";
 import { merchantName } from "./merchant.js";
+import { debtsFor, debtTotals } from "./debts.js";
 
 // The AI money assistant (roadmap 7.3): answers questions about the signed-in
 // user's own money. Claude doesn't get a dump of the account; it calls the
@@ -126,6 +127,12 @@ export const TOOLS = [
   {
     name: "get_goals",
     description: "Savings goals with target, amount saved so far and target date.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "get_debts",
+    description:
+      "Money the person lent or borrowed: who owes them, who they owe, how much is left and when it's due. Read only: to add one or record a repayment, they use the Debts page under Plan.",
     input_schema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
@@ -326,6 +333,26 @@ async function runTool(userId, name, input = {}) {
           saved: round(g.currentAmount),
           target_date: g.targetDate ? iso(g.targetDate) : null,
         })),
+      };
+    }
+    case "get_debts": {
+      const debts = await debtsFor(userId, now);
+      const totals = debtTotals(debts);
+      return {
+        total_owed_to_them: totals.owedToMe,
+        total_they_owe: totals.iOwe,
+        debts: debts
+          .filter((d) => !d.settled)
+          .slice(0, 40)
+          .map((d) => ({
+            person: d.person,
+            who_owes: d.direction === "I_OWE" ? "the user owes this person" : "this person owes the user",
+            amount: d.amount,
+            left: d.left,
+            due_date: d.dueDate,
+            days_until_due: d.daysUntil,
+            note: d.note,
+          })),
       };
     }
     case "get_recurring": {

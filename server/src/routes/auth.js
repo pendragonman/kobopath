@@ -471,7 +471,11 @@ router.get(
       prisma.savingsGoal.count({ where }),
       prisma.categoryRule.count({ where }),
     ]);
-    res.json({ accounts, transactions, budgets, goals, rules });
+    const debts = await prisma.debt.count({ where }).catch((err) => {
+      if (isMissingTable(err)) return 0;
+      throw err;
+    });
+    res.json({ accounts, transactions, budgets, goals, debts, rules });
   })
 );
 
@@ -501,6 +505,10 @@ router.get(
         if (isMissingTable(err)) return [];
         throw err;
       });
+    const debts = await prisma.debt.findMany({ where, orderBy: { createdAt: "asc" }, include: { payments: { orderBy: { date: "asc" } } } }).catch((err) => {
+      if (isMissingTable(err)) return [];
+      throw err;
+    });
 
     const payload = {
       format: "kobopath-export",
@@ -554,6 +562,16 @@ router.get(
         currentAmount: money(g.currentAmount),
         targetDate: g.targetDate,
         createdAt: g.createdAt,
+      })),
+      debts: debts.map((d) => ({
+        id: d.id,
+        person: d.person,
+        direction: d.direction,
+        amount: money(d.amount),
+        note: d.note,
+        dueDate: d.dueDate,
+        createdAt: d.createdAt,
+        payments: d.payments.map((p) => ({ amount: money(p.amount), date: p.date })),
       })),
       rules: rules.map((r) => ({
         id: r.id,
