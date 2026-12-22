@@ -65,7 +65,9 @@ const sections = [
           an account or balance). Messages with one-time passwords or codes, and personal messages,
           are never sent. If you also turn on notification access, the app reads notifications from
           bank and wallet apps only (such as OPay, Moniepoint or Kuda) and sends those that show a
-          payment; notifications from any other app are ignored. For each alert we keep the sender
+          payment; in Google Messages and Samsung
+          Messages it uses only messages whose sender is named like a bank. Notifications from any other app
+          are ignored. For each alert we keep the sender
           (for example your bank) and what was recorded, as with other alerts. You can disconnect the app at any time, in the app or by
           making a new alerts address on the Bank alerts page.
         </p>

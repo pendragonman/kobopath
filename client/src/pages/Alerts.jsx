@@ -18,6 +18,7 @@ const STATUS = {
   duplicate: { label: "Already recorded", tone: "muted" },
   ignored: { label: "Not a transaction", tone: "muted" },
   failed: { label: "Couldn’t read", tone: "warn" },
+  removed: { label: "Removed by you", tone: "muted" },
 };
 const SOURCE = { email: "Email", sms: "SMS", notification: "App notification" };
 const sourceName = (a) => (a.source === "email" ? "an email" : a.source === "paste" ? "one you pasted" : a.subject || "your bank");
@@ -51,7 +52,7 @@ function problems(device) {
     !device.notificationsAllowed && {
       Icon: IconBell,
       title: "Bank app notifications are switched off",
-      text: "In the KoboPath app, allow notification access, so OPay, Moniepoint and others are read too.",
+      text: "In the KoboPath app, allow notification access, so OPay, Moniepoint and bank chats in Google Messages are read too.",
       open: canOpen,
     },
     device.batteryFree === false && {
@@ -439,7 +440,7 @@ function Alerts() {
   const today = recent.filter((a) => dayKey(a.createdAt) === todayKey());
   const onlyToday = today.length > 0 && !older;
   const shown = onlyToday ? today : older ? recent : recent.slice(0, 5);
-  const payments = today.filter((a) => a.status !== "ignored");
+  const payments = today.filter((a) => a.status !== "ignored" && a.status !== "removed");
   const added = payments.filter((a) => a.status === "imported" || a.status === "duplicate").length;
   const last = recent.find((a) => a.source !== "paste");
   const connected = Boolean(data?.device?.connected);

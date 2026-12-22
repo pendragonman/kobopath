@@ -27,10 +27,13 @@ object BankSms {
         """\b(never|don[’']?t|do not)\b[^\n]*\b(share|disclose|reveal|give)\b""",
         RegexOption.IGNORE_CASE,
     )
-    private val code = Regex("""\d{4,}""")
+    private val code = Regex("""(?<!\d)\d{4,8}(?!\d)|(?<!\d)\d{3}[- ]\d{3}(?!\d)""")
+
+    // Numbers to call or dial (0700…, 01-2802500, *966*911#) aren't codes.
+    private val phoneNumber = Regex("""\*\d[\d*]*#|(?<!\d)(\+?234|0)[\d -]{8,13}\d(?!\d)|(?<!\d)0\d{1,2}-\d{7}(?!\d)""")
 
     // A line with a number in it may hold the code itself.
-    private fun isWarning(line: String) = warning.containsMatchIn(line) && !code.containsMatchIn(line)
+    private fun isWarning(line: String) = warning.containsMatchIn(line) && !code.containsMatchIn(line.replace(phoneNumber, " "))
     private val electricity = words("electricity|meter|prepaid|kwh|units|disco|[a-z]{2,5}edc")
     private val meterToken = Regex("""\d(?:[ -]?\d){7,}""")
 
@@ -50,6 +53,25 @@ object BankSms {
         val pkg = squash(packageName)
         return bankApps.any { name.contains(it) || pkg.contains(it) }
     }
+
+    // Is a message from a bank, going by the sender's name? Stricter than for
+    // apps, because a contact's name can contain a bank's ("Mubarak" has "uba").
+    private val notSenders = setOf("momo", "sparkle", "titan", "carbon", "rubies", "paga", "globus")
+    private val bankSenders = bankApps.filter { it !in notSenders } + listOf("gtb", "fbn", "fbnmobile", "firstbk", "stanbicibtc")
+
+    fun isBankSender(sender: String?): Boolean {
+        val name = sender.orEmpty()
+        if (name.none { it.isLetter() }) return false
+        val whole = squash(name)
+        val words = name.split(Regex("""[^\p{L}\p{N}]+""")).map { squash(it) }
+        return bankSenders.any { bank -> bank in words || whole == bank || (bank.length >= 4 && whole.startsWith(bank)) || whole.startsWith("${bank}bank") }
+    }
+
+    // The same message seen two ways (SMS inbox, Messages notification) has
+    // the same key, whatever the spacing.
+    fun key(body: String) = squash(body).take(300)
+
+    fun mentionsMoney(body: String) = money.containsMatchIn(body)
 
     private val lineBreaks = Regex("""\n+|(?<=[.!?])\s+|\s+(?=and (?:you )?(?:have )?earned\b)""", RegexOption.IGNORE_CASE)
     private fun lines(body: String) = body.split(lineBreaks).filter { it.isNotBlank() }
@@ -84,13 +106,20 @@ object BankSms {
         return Verdict(payment.joinToString("\n"), "sent")
     }
 
-    fun looksLikeAlert(sender: String?, body: String): Boolean {
-        if (body.length < 20) return false
-        if (lines(body).any { !isWarning(it) && secret.containsMatchIn(it) }) return false
-        if ((promo.containsMatchIn(body) || perks.containsMatchIn(body)) && !account.containsMatchIn(body)) return false
+    // What to do with an SMS (or a Google Messages chat), and why.
+    fun smsAlert(sender: String?, body: String): Verdict {
+        if (body.length < 20) return Verdict(null, "too short to be an alert")
+        if (lines(body).any { !isWarning(it) && secret.containsMatchIn(it) }) return Verdict(null, "it has a code or password")
+        val hasAccount = account.containsMatchIn(body)
+        if ((promo.containsMatchIn(body) || perks.containsMatchIn(body)) && !hasAccount) return Verdict(null, "a promotion")
+        if (!money.containsMatchIn(body)) return Verdict(null, "no amount in it")
+        if (!movement.containsMatchIn(body)) return Verdict(null, "no payment in it")
+        val bank = isBankSender(sender)
         // Banks send from a name ("GTBank", "Moniepoint"), not a phone number.
-        val named = sender?.any { it.isLetter() } == true
-        val strong = money.containsMatchIn(body) && movement.containsMatchIn(body) && account.containsMatchIn(body)
-        return strong && (named || sender.isNullOrBlank())
+        if (!sender.isNullOrBlank() && sender.none { it.isLetter() }) return Verdict(null, "from a phone number, not a bank")
+        if (!hasAccount && !bank) return Verdict(null, "doesn’t look like a bank alert")
+        return Verdict(body, "sent")
     }
+
+    fun looksLikeAlert(sender: String?, body: String) = smsAlert(sender, body).send != null
 }

@@ -55,7 +55,7 @@ const SAME_ALERT_MS = 10 * 60 * 1000;
 // recorded. { messageId }: a new payment, to be recorded under that id.
 async function laterPayment(userId, existing, { source, text, emailDate }) {
   if (source !== "notification" || !emailDate) return null;
-  if (existing.source !== "notification" || !existing.date || !["imported", "duplicate"].includes(existing.status)) return null;
+  if (existing.source !== "notification" || !existing.date || !["imported", "duplicate", "removed"].includes(existing.status)) return null;
   const at = new Date(emailDate).getTime();
   const near = (alert) => alert.date && Math.abs(new Date(alert.date).getTime() - at) <= SAME_ALERT_MS;
   if (near(existing)) return null;
@@ -72,7 +72,12 @@ async function laterPayment(userId, existing, { source, text, emailDate }) {
 // that bank's account (created if needed). accountId is the fallback when the
 // bank can't be told.
 export async function processAlert(userId, { messageId, source, sender, subject, text, html, emailDate, accountId, dryRun = false }) {
-  const existing = dryRun ? null : await prisma.bankAlert.findUnique({ where: { userId_messageId: { userId, messageId } } });
+  let existing = dryRun ? null : await prisma.bankAlert.findUnique({ where: { userId_messageId: { userId, messageId } } });
+  // Pasting a removed alert means the person wants it back after all.
+  if (existing?.status === "removed" && source === "paste") {
+    await prisma.bankAlert.delete({ where: { id: existing.id } });
+    existing = null;
+  }
   if (existing) {
     // Bank apps often word two payments identically ("You sent ₦500 to
     // BOLA"), with no time or reference. The same words from the app again

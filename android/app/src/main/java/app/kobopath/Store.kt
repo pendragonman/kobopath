@@ -12,8 +12,8 @@ data class Pending(
     val source: String = "sms",
 )
 
-// A bank app notification that was looked at, and what happened to it. Only
-// the app's name and the outcome are kept, never the message.
+// A bank message or notification that was looked at, and what happened to it. Only
+// the sender's name and the outcome are kept, never the message.
 data class Seen(val at: Long, val app: String, val outcome: String)
 
 // Connection details and the queue of alerts waiting to be sent. The SMS
@@ -35,10 +35,15 @@ class Store(context: Context) {
         get() = prefs.getString("lastAdded", null)
         set(value) = prefs.edit().putString("lastAdded", value).apply()
 
+    // How far the SMS inbox has been read.
+    var smsReadTo: Long
+        get() = prefs.getLong("smsReadTo", 0)
+        set(value) = prefs.edit().putLong("smsReadTo", value).apply()
+
     val connected: Boolean get() = !token.isNullOrBlank() && !api.isNullOrBlank()
 
     fun disconnect() {
-        prefs.edit().remove("token").remove("api").remove("name").remove("queue").remove("seen").apply()
+        prefs.edit().remove("token").remove("api").remove("name").remove("queue").remove("seen").remove("smsReadTo").apply()
     }
 
     fun enqueue(items: List<Pending>): Unit = synchronized(LOCK) {
@@ -80,18 +85,18 @@ class Store(context: Context) {
 
     fun queued(): Int = synchronized(LOCK) { readQueue().length() }
 
-    // Notifications already dealt with, so catching up after a restart doesn't
+    // Messages already dealt with, so catching up after a restart doesn't
     // send them again. Returns false if this one was handled before.
     fun firstSight(id: String): Boolean = synchronized(LOCK) {
         val known = prefs.getString("handled", "").orEmpty().split("\n").filter { it.isNotEmpty() }
         if (id in known) return@synchronized false
-        prefs.edit().putString("handled", (known + id).takeLast(80).joinToString("\n")).commit()
+        prefs.edit().putString("handled", (known + id).takeLast(300).joinToString("\n")).commit()
         true
     }
 
-    fun addSeen(app: String, outcome: String): Unit = synchronized(LOCK) {
+    fun addSeen(app: String, outcome: String, at: Long = System.currentTimeMillis()): Unit = synchronized(LOCK) {
         val list = JSONArray()
-        list.put(JSONObject().put("at", System.currentTimeMillis()).put("app", app).put("outcome", outcome))
+        list.put(JSONObject().put("at", at).put("app", app).put("outcome", outcome))
         val old = readArray("seen")
         for (i in 0 until minOf(old.length(), 7)) list.put(old.get(i))
         prefs.edit().putString("seen", list.toString()).apply()

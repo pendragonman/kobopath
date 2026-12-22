@@ -14,7 +14,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
-import android.provider.Telephony
 import android.text.format.DateUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -64,6 +63,12 @@ class MainActivity : Activity() {
         if (store.connected) {
             CheckIn.schedule(this)
             CheckIn.now(this) { runOnUiThread { render() } }
+            SmsInbox.schedule(this)
+            // Bank SMS that came in while the phone had put KoboPath to sleep.
+            Thread {
+                SmsInbox.catchUp(applicationContext)
+                runOnUiThread { if (!isDestroyed) render() }
+            }.start()
             // Anything still waiting goes now.
             if (store.queued() > 0) Sender.now(this)
         }
@@ -194,8 +199,8 @@ class MainActivity : Activity() {
         val reading = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         content.addView(card {
             addView(step(3, "Read bank app notifications", reading,
-                if (reading) "Alerts from OPay, Moniepoint, Kuda and other bank apps are added too."
-                else "For banks that alert in their app instead of by SMS. Only bank and wallet apps are read."))
+                if (reading) "Alerts from OPay, Moniepoint, Kuda and other bank apps are added too, and bank alerts that Google Messages gets as chats."
+                else "For banks that alert in their app, or as a chat in Google Messages, instead of by SMS. Only banks and wallets are read."))
             if (!reading) {
                 addView(button("Turn on", primary = connected && permitted) {
                     startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -224,11 +229,11 @@ class MainActivity : Activity() {
         })
 
         val seen = store.seen()
-        if (connected && reading) {
+        if (connected && (reading || permitted)) {
             content.addView(card {
-                addView(text("Bank notifications seen", 17f, Color.WHITE, bold = true))
+                addView(text("Bank messages seen", 17f, Color.WHITE, bold = true))
                 if (seen.isEmpty()) {
-                    addView(text("None yet. The next one from a bank app shows here, with what happened to it.", 14f, MUTED)
+                    addView(text("None yet. The next SMS or notification from a bank shows here, with what happened to it.", 14f, MUTED)
                         .also { it.setPadding(0, dp(6), 0, 0) })
                 }
                 for (item in seen) {
@@ -297,28 +302,16 @@ class MainActivity : Activity() {
     private fun importRecent() {
         Toast.makeText(this, "Looking through your SMS…", Toast.LENGTH_SHORT).show()
         Thread {
-            val since = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
-            val found = mutableListOf<Pending>()
-            try {
-                contentResolver.query(
-                    Telephony.Sms.Inbox.CONTENT_URI,
-                    arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
-                    "${Telephony.Sms.DATE} >= ?",
-                    arrayOf(since.toString()),
-                    "${Telephony.Sms.DATE} ASC",
-                )?.use { cursor ->
-                    while (cursor.moveToNext()) {
-                        val sender = cursor.getString(0)
-                        val body = cursor.getString(1) ?: continue
-                        if (BankSms.looksLikeAlert(sender, body)) found += Pending(body.trim(), sender, cursor.getLong(2), backfill = true)
-                    }
-                }
-            } catch (e: SecurityException) {
-                // permission was taken away
-            }
+            val inbox = SmsInbox.since(this, System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000)
+            val found = inbox.filter { BankSms.looksLikeAlert(it.sender, it.body) }
+                .map { Pending(it.body, it.sender, it.at, backfill = true) }
             runOnUiThread {
                 if (found.isEmpty()) {
-                    Toast.makeText(this, "No bank SMS found in the last 30 days.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        this,
+                        if (inbox.isEmpty()) "This phone has no SMS from the last 30 days." else "Looked at ${inbox.size} SMS. None were bank alerts.",
+                        Toast.LENGTH_LONG,
+                    ).show()
                 } else {
                     store.enqueue(found)
                     SendWorker.schedule(this)
