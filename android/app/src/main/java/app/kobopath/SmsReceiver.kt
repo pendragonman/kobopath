@@ -30,5 +30,8 @@ class SmsReceiver : BroadcastReceiver() {
         if (alerts.isEmpty()) return
         store.enqueue(alerts)
         SendWorker.schedule(context)
+        // Send now too. Android gives a receiver about 10 seconds; if it takes
+        // longer, the job above finishes it.
+        Sender.now(context)
     }
 }

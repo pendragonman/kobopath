@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import prisma from "./prisma.js";
-import { parseAlert, parseAlertDate } from "./alerts.js";
+import { parseAlert, parseAlertDate, notAPayment, withoutExtras } from "./alerts.js";
 import { orderRules, categorize } from "./categorize.js";
 import { aiEnabled, readAlertWithAI, suggestCategories } from "./ai.js";
 import { ensureCategories, isMissingTable, DEFAULT_CATEGORIES } from "./categories.js";
@@ -22,23 +22,6 @@ const payeeWords = (text) =>
 function samePayee(a, b) {
   const x = payeeWords(a);
   return x.length >= 4 && x === payeeWords(b);
-}
-
-const PROMO = /\b(coupons?|bonus(es)?|cash ?back|rewards?|vouchers?|promo(tion)?s?|offers?|discounts?|giveaways?|points|win|won|congratulations|referral|spin)\b/i;
-const MONEY_MOVED = /\b(debit(ed)?|credit(ed)?|dr|cr|received|sent|transfer(red)?|paid|payment|withdraw(al|n)?|deposit(ed)?|purchase|reversal|reversed)\b/i;
-const HAS_ACCOUNT = /\b(acct|a\/c|account no|bal|balance|avail)\b/i;
-
-// Returns a reason when the message isn't a real debit or credit.
-export function notAPayment({ source, text }) {
-  const body = String(text || "");
-  if (source === "notification") {
-    if (PROMO.test(body)) return "Looks like a promotion, not a payment.";
-    if (!MONEY_MOVED.test(body)) return "Not a debit or credit.";
-    return null;
-  }
-  // Bank SMS and emails: a promotion without account or balance details.
-  if (PROMO.test(body) && !HAS_ACCOUNT.test(body)) return "Looks like a promotion, not a payment.";
-  return null;
 }
 
 export const pasteId = (text) => "paste:" + crypto.createHash("sha256").update(String(text).trim()).digest("hex").slice(0, 32);
@@ -66,6 +49,23 @@ async function pickCategory(userId, tx, useAi) {
   return "Other";
 }
 
+const SAME_ALERT_MS = 10 * 60 * 1000;
+
+// null: a repeat of `existing`. { alert }: a repeat of a later payment already
+// recorded. { messageId }: a new payment, to be recorded under that id.
+async function laterPayment(userId, existing, { source, text, emailDate }) {
+  if (source !== "notification" || !emailDate) return null;
+  if (existing.source !== "notification" || !existing.date || !["imported", "duplicate"].includes(existing.status)) return null;
+  const at = new Date(emailDate).getTime();
+  const near = (alert) => alert.date && Math.abs(new Date(alert.date).getTime() - at) <= SAME_ALERT_MS;
+  if (near(existing)) return null;
+  // The text states its own date: the same words really are the same alert.
+  if (parseAlertDate(text)) return null;
+  const others = await prisma.bankAlert.findMany({ where: { userId, messageId: { startsWith: `${existing.messageId}@` } } });
+  const repeated = others.find(near);
+  return repeated ? { alert: repeated } : { messageId: `${existing.messageId}@${at}` };
+}
+
 // Turns one alert into a transaction (or records why it didn't) and returns
 // the BankAlert row. Safe to call twice with the same messageId.
 // sender: the SMS sender ID or email From, used to put the transaction in
@@ -73,7 +73,15 @@ async function pickCategory(userId, tx, useAi) {
 // bank can't be told.
 export async function processAlert(userId, { messageId, source, sender, subject, text, html, emailDate, accountId, dryRun = false }) {
   const existing = dryRun ? null : await prisma.bankAlert.findUnique({ where: { userId_messageId: { userId, messageId } } });
-  if (existing) return { alert: existing, repeat: true };
+  if (existing) {
+    // Bank apps often word two payments identically ("You sent ₦500 to
+    // BOLA"), with no time or reference. The same words from the app again
+    // much later are a second payment, not the first one repeated.
+    const later = await laterPayment(userId, existing, { source, text, emailDate });
+    if (!later) return { alert: existing, repeat: true };
+    if (later.alert) return { alert: later.alert, repeat: true };
+    messageId = later.messageId;
+  }
 
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
   const useAi = aiEnabled() && user && !isDemoEmail(user.email);
@@ -89,7 +97,7 @@ export async function processAlert(userId, { messageId, source, sender, subject,
     return { alert };
   }
 
-  let parsed = parseAlert({ text, html, subject });
+  let parsed = parseAlert({ text: source === "notification" ? withoutExtras(text) : text, html, subject });
   let tx = parsed.ok ? parsed.transaction : null;
   let reason = parsed.ok ? null : parsed.reason;
   let readBy = "rules";
