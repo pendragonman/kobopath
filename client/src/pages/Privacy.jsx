@@ -61,14 +61,14 @@ const sections = [
         <h3>The KoboPath Android app</h3>
         <p>
           If you install the Android app and allow it to read SMS, it checks each message on your
-          phone and sends us only those that look like bank alerts (an amount, a debit or credit, and
-          an account or balance). Messages with one-time passwords or codes, and personal messages,
-          are never sent. If you also turn on notification access, the app reads notifications from
-          bank and wallet apps only (such as OPay, Moniepoint or Kuda) and sends those that show a
-          payment; in Google Messages and Samsung
-          Messages it uses only messages whose sender is named like a bank. Notifications from any other app
-          are ignored. For each alert we keep the sender
-          (for example your bank) and what was recorded, as with other alerts. You can disconnect the app at any time, in the app or by
+          phone and sends us only those that look like bank alerts (an amount and a debit or credit,
+          with an account or balance, or a bank as the sender). Messages with one-time passwords or
+          codes, and personal messages, are never sent. If you also turn on notification access, the
+          app reads notifications from bank and wallet apps (such as OPay, Moniepoint or Kuda), and
+          those from Google Messages and Samsung Messages whose sender is named like a bank. It sends
+          only the ones that show a payment; all other notifications are ignored. For each alert we
+          keep the sender (for example your bank) and what was recorded, as with other alerts. You can
+          disconnect the app at any time, in the app or by
           making a new alerts address on the Bank alerts page.
         </p>
 
