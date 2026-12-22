@@ -103,7 +103,7 @@ function Layout() {
 
   return (
     <InsightsProvider>
-    <div className="app-shell">
+    <div className={`app-shell${open ? " menu-open" : ""}`}>
       <header className="topbar">
         <span className="brand">KoboPath</span>
         <div className="topbar-actions">

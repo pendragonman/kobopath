@@ -4397,6 +4397,10 @@ tr.is-selected td { background: var(--accent-bg); }
 /* Keyboard up on a phone: the tab bar and AI button slide out of the way. */
 @media (max-width: 900px) {
   .bottom-nav, .assistant-fab { transition: opacity 0.2s ease, transform 0.25s ease, visibility 0.25s; }
+  /* Same while the menu is open, or the bar covers its Log out button. */
+  .menu-open .bottom-nav { opacity: 0; visibility: hidden; pointer-events: none; transform: translate(-50%, 140%); }
+  .menu-open .assistant-fab { opacity: 0; visibility: hidden; pointer-events: none; transform: scale(0.6); }
+  .sidebar { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
   .kb-open .bottom-nav { opacity: 0; visibility: hidden; pointer-events: none; transform: translate(-50%, 140%); }
   .kb-open .assistant-fab:not(.is-open) { opacity: 0; visibility: hidden; pointer-events: none; transform: scale(0.6); }
 }
