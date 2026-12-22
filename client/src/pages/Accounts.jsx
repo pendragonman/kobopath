@@ -1,13 +1,18 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
-import { formatMoney } from "../format";
+import { formatMoney, todayKey } from "../format";
 import Banner from "../components/Banner";
 import HomeCurrencyTag from "../components/HomeCurrencyTag";
 import Modal from "../components/Modal";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useToast } from "../components/Toast";
+import Money from "../components/Money";
+import { ScreenHead, MenuList, MenuSheet } from "../components/Screen";
+import { TxRow } from "../components/TxList";
+import { accountColour } from "../components/AccountCards";
+import { IconArchive, IconEdit, IconImport, IconMore, IconPlus, IconTransactions, IconTrash, IconTrend } from "../components/icons";
 
 const ACCOUNT_TYPES = [
   { value: "BANK", label: "Bank account" },
@@ -34,9 +39,63 @@ function emptyTransfer(accounts = []) {
     fromAccountId: accounts[0]?.id || "",
     toAccountId: accounts[1]?.id || "",
     amount: "",
-    date: new Date().toISOString().slice(0, 10),
+    date: todayKey(),
     description: "",
   };
+}
+
+// One account: its balance, latest payments, and everything you can do to it.
+function AccountSheet({ account, currency, canTransfer, onClose, onEdit, onTransfer, onArchive, onDelete }) {
+  const navigate = useNavigate();
+  const [items, setItems] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get("/transactions", { params: { accountId: account.id, page: 1, pageSize: 4 } })
+      .then((res) => !cancelled && setItems(res.data.items))
+      .catch(() => !cancelled && setItems([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [account.id]);
+  const all = `/transactions?account=${account.id}`;
+
+  return (
+    <Modal title={account.name} onClose={onClose} closeOnBackdrop sheet>
+      <div>
+        <p className="sheet-figure">
+          <Money amount={Math.abs(account.balance)} currency={currency} sign={account.balance < 0 ? "−" : ""} />
+        </p>
+        <p className="muted">
+          {TYPE_LABELS[account.type] || account.type} · started with {account.openingBalance < 0 ? "−" : ""}
+          {formatMoney(Math.abs(account.openingBalance), currency)}, {account.movement < 0 ? "down" : "up"}{" "}
+          {formatMoney(Math.abs(account.movement), currency)} since
+        </p>
+      </div>
+      {items?.length > 0 && (
+        <div>
+          <ul className="list-group tx-list">
+            {items.map((t) => (
+              <TxRow key={t.id} t={{ ...t, account: null }} currency={currency} onOpen={() => navigate(all)} showDate />
+            ))}
+          </ul>
+          <Link to={all} className="sheet-link">
+            See all payments ›
+          </Link>
+        </div>
+      )}
+      {items?.length === 0 && <p className="muted">No payments here yet. Bank alerts and imports for it will show up.</p>}
+      <MenuList
+        onPick={onClose}
+        items={[
+          !account.archived && canTransfer && { label: "Transfer from here", Icon: IconTransactions, onClick: onTransfer },
+          { label: "Edit name, type or starting balance", Icon: IconEdit, onClick: onEdit },
+          { label: account.archived ? "Bring back" : "Archive", note: account.archived ? "Count it in your total again" : "Hide it and leave it out of your total", Icon: IconArchive, onClick: onArchive },
+          { label: "Delete", note: "Its payments are kept", Icon: IconTrash, onClick: onDelete, danger: true },
+        ]}
+      />
+    </Modal>
+  );
 }
 
 function Accounts() {
@@ -60,6 +119,9 @@ function Accounts() {
   const [transferError, setTransferError] = useState("");
   const [transferring, setTransferring] = useState(false);
 
+  const [openId, setOpenId] = useState(null);
+  const [menu, setMenu] = useState(false);
+  const [sorting, setSorting] = useState(false);
   const [claimTo, setClaimTo] = useState("");
   const [claiming, setClaiming] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
@@ -108,6 +170,7 @@ function Accounts() {
       const name = data.items.find((a) => a.id === claimTo)?.name;
       notify(`Moved ${res.data.claimed} transaction${res.data.claimed === 1 ? "" : "s"} to ${name}`);
       setClaimTo("");
+      setSorting(false);
       setReloadKey((k) => k + 1);
     } catch (err) {
       notify(err.response?.data?.error || "Couldn’t move them. Try again.", "error");
@@ -198,8 +261,12 @@ function Accounts() {
     }
   }
 
-  // Dashboard quick action: /accounts?transfer=1.
+  // From Home: /accounts?transfer=1, or /accounts?open=<id> for one account.
   const [searchParams] = useSearchParams();
+  const wantOpen = searchParams.get("open");
+  useEffect(() => {
+    if (wantOpen) setOpenId(wantOpen);
+  }, [wantOpen]);
   const [transferFromLink, setTransferFromLink] = useState(false);
   useEffect(() => {
     if (transferFromLink || !searchParams.get("transfer") || loading || activeAccounts.length < 2) return;
@@ -207,8 +274,10 @@ function Accounts() {
     openTransfer();
   }, [searchParams, loading, activeAccounts.length, transferFromLink]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function openTransfer() {
-    setTransfer(emptyTransfer(activeAccounts));
+  function openTransfer(fromId) {
+    // The account it starts from goes first; the next one is the suggestion.
+    const from = activeAccounts.find((a) => a.id === fromId);
+    setTransfer(emptyTransfer(from ? [from, ...activeAccounts.filter((a) => a !== from)] : activeAccounts));
     setTransferError("");
     setTransferOpen(true);
   }
@@ -234,110 +303,156 @@ function Accounts() {
 
   const fromAccount = accounts.find((a) => a.id === transfer.fromAccountId);
   const toAccount = accounts.find((a) => a.id === transfer.toAccountId);
+  const opened = accounts.find((a) => a.id === openId);
+  const archived = accounts.filter((a) => a.archived);
   const deleteTarget = accounts.find((a) => a.id === pendingDelete);
 
   return (
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">Accounts</h1>
-        <div className="page-header-actions">
-          <button
-            className="btn btn-secondary"
-            onClick={openTransfer}
-            disabled={activeAccounts.length < 2}
-            title={activeAccounts.length < 2 ? "Add two accounts to transfer between them" : undefined}
-          >
-            Transfer
-          </button>
-          <button className="btn btn-primary" onClick={openCreate}>
-            + Add account
-          </button>
-        </div>
-      </div>
+    <div className="screen">
+      <ScreenHead
+        title="Accounts"
+        actions={[
+          { label: "More", Icon: IconMore, onClick: () => setMenu(true) },
+          { label: "Add an account", Icon: IconPlus, onClick: openCreate, main: true },
+        ]}
+      />
 
       <Banner>{listError}</Banner>
 
-      {accounts.length > 0 && (
-        <p className="account-summary">
-          <span className="muted">Net across {activeAccounts.length} active account
-            {activeAccounts.length === 1 ? "" : "s"}</span>
-          <strong>{formatMoney(data.totalBalance, currency)}</strong>
-        </p>
+      {activeAccounts.length > 0 && (
+        <div className="acct-total">
+          <span>Everything you have</span>
+          <strong>
+            <Money amount={Math.abs(data.totalBalance)} currency={currency} sign={data.totalBalance < 0 ? "−" : ""} />
+          </strong>
+        </div>
+      )}
+
+      {loading && accounts.length === 0 && !listError && <div className="wallet-card skeleton" aria-hidden="true" />}
+
+      {!loading && accounts.length === 0 && !listError && (
+        <div className="empty-card">
+          <strong>Add your first account</strong>
+          <p>Your bank, wallet or cash, with what’s in it now. New banks are also added by themselves when an alert comes in.</p>
+          <button type="button" className="btn btn-primary" onClick={openCreate}>
+            Add an account
+          </button>
+        </div>
+      )}
+
+      {activeAccounts.length > 0 && (
+        <ul className="wallet">
+          {activeAccounts.map((account) => (
+            <li key={account.id}>
+              <button
+                type="button"
+                className="wallet-card"
+                style={{ "--bank": accountColour(account.name) }}
+                onClick={() => setOpenId(account.id)}
+              >
+                <span className="wallet-top">
+                  <strong>{account.name}</strong>
+                  <strong>
+                    <Money amount={Math.abs(account.balance)} currency={currency} sign={account.balance < 0 ? "−" : ""} />
+                  </strong>
+                </span>
+                <span className="wallet-type">{TYPE_LABELS[account.type] || account.type}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
 
       {data.unassignedCount > 0 && (
-        <div className="account-hint unlinked-hint">
-          <p>
-            {data.unassignedCount} transaction{data.unassignedCount === 1 ? "" : "s"} not linked to an
-            account yet.{" "}
-            <Link to="/transactions?account=unassigned">Review them</Link> to move or delete some, or
-            put them all in one account:
-          </p>
-          <div className="unlinked-row">
-            <select value={claimTo} onChange={(e) => setClaimTo(e.target.value)} aria-label="Account to put them in">
-              <option value="">Choose an account…</option>
-              {activeAccounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-            <button type="button" className="btn btn-primary btn-small" onClick={claimInto} disabled={!claimTo || claiming}>
-              {claiming ? "Moving…" : "Move them"}
-            </button>
-            <button type="button" className="link-inline" onClick={openCreate}>
-              or a new account
-            </button>
-          </div>
+        <div className="task-card">
+          <span className="list-text">
+            <strong>
+              {data.unassignedCount} payment{data.unassignedCount === 1 ? "" : "s"} to sort
+            </strong>
+            <span>They’re not in any account yet</span>
+          </span>
+          <button type="button" className="btn btn-primary btn-small" onClick={() => setSorting(true)}>
+            Sort
+          </button>
         </div>
       )}
 
-      {loading && accounts.length === 0 ? (
-        <p className="empty-state">Loading…</p>
-      ) : accounts.length === 0 ? (
-        <p className="empty-state">
-          No accounts yet. Add your bank, cash or wallet accounts to see balances and move money
-          between them.
-          <button className="btn btn-primary" onClick={openCreate}>
-            + Add your first account
-          </button>
-        </p>
-      ) : (
-        <div className="accounts-grid">
-          {accounts.map((account) => (
-            <div className={`account-card${account.archived ? " account-archived" : ""}`} key={account.id}>
-              <div className="account-card-head">
-                <div>
-                  <span className="account-card-name">{account.name}</span>
-                  <span className="account-card-meta">{TYPE_LABELS[account.type] || account.type}</span>
-                </div>
-                {account.archived && <span className="badge">Archived</span>}
-              </div>
+      {archived.length > 0 && (
+        <>
+          <h2 className="day-head">
+            <span>Archived</span>
+          </h2>
+          <div className="list-group">
+            {archived.map((account) => (
+              <button type="button" className="list-row" key={account.id} onClick={() => setOpenId(account.id)}>
+                <span className="list-text">
+                  <strong>{account.name}</strong>
+                  <span>Not counted in your total</span>
+                </span>
+                <span className="list-amount">
+                  <Money amount={Math.abs(account.balance)} currency={currency} sign={account.balance < 0 ? "−" : ""} />
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
-              <span
-                className={`account-card-balance${
-                  account.balance < 0 ? " amount-negative" : " amount-positive"
-                }`}
-              >
-                {formatMoney(account.balance, currency)}
-              </span>
+      {menu && (
+        <MenuSheet
+          title="Accounts"
+          onClose={() => setMenu(false)}
+          items={[
+            activeAccounts.length > 1 && { label: "Transfer", note: "Move money between your accounts", Icon: IconTransactions, onClick: () => openTransfer() },
+            { label: "Net worth", note: "What you own minus what you owe", Icon: IconTrend, to: "/net-worth" },
+            { label: "Import a statement", note: "PDF, Excel or CSV", Icon: IconImport, to: "/import" },
+          ]}
+        />
+      )}
 
-              <span className="account-card-meta">
-                Opening {formatMoney(account.openingBalance, currency)} · movement{" "}
-                {account.movement >= 0 ? "+" : "−"}
-                {formatMoney(Math.abs(account.movement), currency)}
-              </span>
+      {opened && (
+        <AccountSheet
+          account={opened}
+          currency={currency}
+          canTransfer={activeAccounts.length > 1}
+          onClose={() => setOpenId(null)}
+          onEdit={() => openEdit(opened)}
+          onTransfer={() => openTransfer(opened.id)}
+          onArchive={() => toggleArchived(opened)}
+          onDelete={() => setPendingDelete(opened.id)}
+        />
+      )}
 
-              <div className="row-actions">
-                <button onClick={() => openEdit(account)}>Edit</button>
-                <button onClick={() => toggleArchived(account)}>
-                  {account.archived ? "Restore" : "Archive"}
+      {sorting && (
+        <Modal title={`${data.unassignedCount} payment${data.unassignedCount === 1 ? "" : "s"} to sort`} onClose={() => setSorting(false)} closeOnBackdrop sheet>
+          <div className="modal-form">
+            {activeAccounts.length > 0 && (
+              <>
+                <label>
+                  Put them all in
+                  <select value={claimTo} onChange={(e) => setClaimTo(e.target.value)}>
+                    <option value="">Choose an account…</option>
+                    {activeAccounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button type="button" className="btn btn-primary" onClick={claimInto} disabled={!claimTo || claiming}>
+                  {claiming ? "Moving…" : "Move them"}
                 </button>
-                <button onClick={() => setPendingDelete(account.id)}>Delete</button>
-              </div>
-            </div>
-          ))}
-        </div>
+              </>
+            )}
+            <MenuList
+              onPick={() => setSorting(false)}
+              items={[
+                { label: "Look through them first", note: "Move or delete them one by one", Icon: IconTransactions, to: "/transactions?account=unassigned" },
+                { label: "Put them in a new account", Icon: IconPlus, onClick: openCreate },
+              ]}
+            />
+          </div>
+        </Modal>
       )}
 
       {formOpen && (
@@ -380,7 +495,7 @@ function Accounts() {
 
             <label>
               <span>
-                {isLoan(form.type) ? "Amount you owe" : "Opening balance"}
+                {isLoan(form.type) ? "Amount you owe" : "Starting balance"}
                 <HomeCurrencyTag />
               </span>
               <input

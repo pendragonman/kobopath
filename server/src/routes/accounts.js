@@ -4,11 +4,10 @@ import { z } from "zod";
 import prisma from "../lib/prisma.js";
 import requireAuth from "../middleware/auth.js";
 import asyncHandler from "../lib/asyncHandler.js";
+import { accountChange, newAccount } from "../lib/accountSchema.js";
 
 const router = Router();
 router.use(requireAuth);
-
-const ACCOUNT_TYPES = ["CASH", "BANK", "CARD", "WALLET", "SAVINGS", "INVESTMENT", "LOAN"];
 
 // Until the LOAN enum value exists in the database (it's added by the
 // production schema push), saving a loan account fails with this error.
@@ -18,13 +17,6 @@ const enumNotReady = (err) => /invalid input value for enum/i.test(err?.message 
 // They move money between the user's own accounts, so they count towards each
 // account's balance but are excluded from income/expense reporting.
 export const TRANSFER_CATEGORY = "Transfer";
-
-const accountSchema = z.object({
-  name: z.string().trim().min(1, "Give the account a name").max(60),
-  type: z.enum(ACCOUNT_TYPES).default("BANK"),
-  openingBalance: z.number().finite().min(-1e12).max(1e12).default(0),
-  archived: z.boolean().optional(),
-});
 
 const transferSchema = z.object({
   fromAccountId: z.string().min(1),
@@ -88,7 +80,7 @@ router.get(
 router.post(
   "/",
   asyncHandler(async (req, res) => {
-    const parsed = accountSchema.safeParse(req.body);
+    const parsed = newAccount.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ error: parsed.error.issues[0].message });
     }
@@ -147,7 +139,7 @@ router.post(
 router.put(
   "/:id",
   asyncHandler(async (req, res) => {
-    const parsed = accountSchema.partial().safeParse(req.body);
+    const parsed = accountChange.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ error: parsed.error.issues[0].message });
     }

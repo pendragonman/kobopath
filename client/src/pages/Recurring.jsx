@@ -6,7 +6,8 @@ import { useCategories } from "../context/CategoriesContext";
 import { formatMoney, dueLabel } from "../format";
 import Banner from "../components/Banner";
 import { useToast } from "../components/Toast";
-import { IconRepeat, IconArrowUp, IconArrowDown } from "../components/icons";
+import Money from "../components/Money";
+import { PlanTabs, ScreenHead } from "../components/Screen";
 import Loader from "../components/Loader";
 
 function DateBadge({ date }) {
@@ -40,6 +41,8 @@ function Recurring() {
 
   useEffect(() => {
     load();
+    window.addEventListener("kobopath:transactions-changed", load);
+    return () => window.removeEventListener("kobopath:transactions-changed", load);
   }, [load]);
 
   async function decide(item, status) {
@@ -77,34 +80,24 @@ function Recurring() {
         <div className="recurring-main">
           <span className="recurring-name">
             {item.name}
-            {item.status === "suggested" && <span className="badge recurring-suggested">Suggested</span>}
           </span>
           <span className="recurring-meta">
             <span className="category-dot small" style={{ background: colorOf(item.category) || "#64748b" }} />
-            {item.category} · {item.cadenceLabel} · <span className={item.overdue ? "recurring-late" : ""}>{dueLabel(item.daysUntil)}</span>
+            {item.cadenceLabel} · <span className={item.overdue ? "recurring-late" : ""}>{dueLabel(item.daysUntil)}</span>
           </span>
           {item.status === "suggested" && data.editable && (
             <span className="recurring-actions">
-              <button
-                type="button"
-                className="btn btn-primary btn-small"
-                disabled={busyId === item.id}
-                onClick={() => decide(item, "CONFIRMED")}
-              >
-                Confirm
+              <span className="recurring-meta">Repeats?</span>
+              <button type="button" className="chip is-on" disabled={busyId === item.id} onClick={() => decide(item, "CONFIRMED")} aria-label={`Yes, ${item.name} repeats`}>
+                Yes
               </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-small"
-                disabled={busyId === item.id}
-                onClick={() => decide(item, "DISMISSED")}
-              >
-                Not recurring
+              <button type="button" className="chip" disabled={busyId === item.id} onClick={() => decide(item, "DISMISSED")} aria-label={`No, ${item.name} doesn’t repeat`}>
+                No
               </button>
             </span>
           )}
         </div>
-        <span className={`recurring-amount ${income ? "amount-positive" : "amount-negative"}`}>
+        <span className={`recurring-amount${income ? " amount-positive" : ""}`}>
           {income ? "+" : "−"}
           {formatMoney(item.amount, currency)}
         </span>
@@ -113,12 +106,9 @@ function Recurring() {
   }
 
   return (
-    <div className="recurring-page">
-      <h1 className="page-title">Recurring</h1>
-      <p className="page-intro">
-        Bills, subscriptions and income that repeat, spotted from your transactions. Confirm the
-        ones that are right and hide the rest.
-      </p>
+    <div className="screen recurring-page">
+      <ScreenHead title="Plan" />
+      <PlanTabs />
 
       <Banner>{error}</Banner>
 
@@ -132,13 +122,11 @@ function Recurring() {
       {!data && !error && <Loader message="Looking for recurring payments…" />}
 
       {data && items.length === 0 && (
-        <div className="panel empty-state">
-          <span className="settings-card-icon tone-accent">
-            <IconRepeat />
-          </span>
+        <div className="empty-card">
+          <strong>No repeating bills yet</strong>
           <p>
-            No recurring payments yet. Once a bill or income has repeated a few times at a steady
-            rhythm, it will show up here with its next due date.
+            Once a bill or income has come round a few times, it shows up here by itself with its next date. A
+            statement gives KoboPath more to go on.
           </p>
           <Link className="btn btn-primary" to="/import">
             Import a bank statement
@@ -148,29 +136,17 @@ function Recurring() {
 
       {items.length > 0 && (
         <>
-          <div className="recurring-stats">
-            <div className="stat-card-lg stat-negative">
-              <span className="stat-card-icon">
-                <IconArrowDown width={18} height={18} />
-              </span>
-              <span className="stat-card-label">Bills per month</span>
-              <span className="stat-card-value">{formatMoney(data.totals.monthlyExpenses, currency)}</span>
-            </div>
-            <div className="stat-card-lg">
-              <span className="stat-card-icon">
-                <IconRepeat width={18} height={18} />
-              </span>
-              <span className="stat-card-label">Due in the next 30 days</span>
-              <span className="stat-card-value">{formatMoney(data.totals.dueNext30Days, currency)}</span>
-            </div>
-            <div className="stat-card-lg stat-positive">
-              <span className="stat-card-icon">
-                <IconArrowUp width={18} height={18} />
-              </span>
-              <span className="stat-card-label">Regular income per month</span>
-              <span className="stat-card-value">{formatMoney(data.totals.monthlyIncome, currency)}</span>
-            </div>
-          </div>
+          <section className="hero-card">
+            <span>Bills due in the next 30 days</span>
+            <strong className="hero-figure">
+              <Money amount={data.totals.dueNext30Days} currency={currency} />
+            </strong>
+            <span>
+              Usually {formatMoney(data.totals.monthlyExpenses, currency)} a month in bills
+              {data.totals.monthlyIncome > 0 ? ` and ${formatMoney(data.totals.monthlyIncome, currency)} in regular income` : ""}
+            </span>
+          </section>
+          <p className="muted bills-note">KoboPath spotted these in your payments.</p>
 
           {soon.length > 0 && (
             <section className="panel recurring-group">

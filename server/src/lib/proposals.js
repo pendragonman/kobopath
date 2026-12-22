@@ -75,7 +75,7 @@ async function ownTransaction(userId, id) {
     ? await prisma.transaction.findFirst({ where: { id: String(id), userId }, include: { account: { select: { id: true, name: true } } } })
     : null;
   if (!t) throw new ProposalError("That transaction wasn't found. Look it up with find_transactions first and use its id.");
-  if (t.transferGroupId) throw new ProposalError("That's part of a transfer between their own accounts; it can only be changed on the Transactions page.");
+  if (t.transferGroupId) throw new ProposalError("That's part of a transfer between their own accounts; it can only be deleted from Activity.");
   return t;
 }
 

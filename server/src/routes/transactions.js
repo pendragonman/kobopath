@@ -44,7 +44,8 @@ function buildFilters(userId, query) {
   if (query.from || query.to) {
     where.date = {};
     if (query.from) where.date.gte = new Date(query.from);
-    if (query.to) where.date.lte = new Date(query.to);
+    // "to" is a day: include everything that happened on it.
+    if (query.to) where.date.lte = new Date(/^\d{4}-\d{2}-\d{2}$/.test(query.to) ? `${query.to}T23:59:59.999Z` : query.to);
   }
   if (query.search) {
     where.description = { contains: query.search, mode: "insensitive" };
@@ -72,7 +73,7 @@ router.get(
     const [items, total] = await Promise.all([
       prisma.transaction.findMany({
         where,
-        orderBy: { date: "desc" },
+        orderBy: [{ date: "desc" }, { createdAt: "desc" }, { id: "desc" }],
         skip: (page - 1) * pageSize,
         take: pageSize,
         include: { account: { select: { id: true, name: true } } },

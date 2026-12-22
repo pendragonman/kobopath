@@ -1,138 +1,95 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  PieChart,
-  Pie,
-  Cell,
-  Label,
-  Tooltip,
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Legend,
-} from "recharts";
 import api from "../api";
-import { useCategories } from "../context/CategoriesContext";
 import { useAuth } from "../context/AuthContext";
-import { formatMoney, formatCompact, MONTH_NAMES, notInFuture, dueLabel } from "../format";
+import { ago, dueLabel, monthRange } from "../format";
 import Banner from "../components/Banner";
+import Money from "../components/Money";
 import SafeToSpend from "../components/SafeToSpend";
-import { AccountStrip, AccountFocus, useChosenAccount } from "../components/AccountCards";
-import { IconWallet, IconArrowUp, IconArrowDown, IconPiggyBank, IconRepeat } from "../components/icons";
+import { AccountStrip } from "../components/AccountCards";
+import { TxRow } from "../components/TxList";
+import { TxEditor, TxDelete } from "../components/TxEditor";
+import { IconBank, IconRepeat } from "../components/icons";
 
-const COLORS = ["#7c3aed", "#0d9488", "#d97706", "#a78bfa", "#3b82f6", "#fbbf24", "#db2777"];
+const DAY = 24 * 60 * 60 * 1000;
 
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
 
+// "OPay" for a phone alert (its sender), or just "email".
+const alertFrom = (a) => (a.source === "email" ? "email" : a.subject || "your bank");
+
 function Dashboard() {
-  const { colorOf } = useCategories();
   const { user } = useAuth();
+  const currency = user?.currency || "NGN";
   const [summary, setSummary] = useState(null);
   const [accounts, setAccounts] = useState(null);
-  const [byCategory, setByCategory] = useState([]);
-  const [trend, setTrend] = useState([]);
-  const [recent, setRecent] = useState([]);
-  const [upcoming, setUpcoming] = useState(null);
-  // Bumped when the money assistant changes a transaction, to reload.
+  const [upcoming, setUpcoming] = useState([]);
+  const [lastAlert, setLastAlert] = useState(null);
+  const [error, setError] = useState("");
+  // Home always opens on all accounts, so a new payment is never hidden
+  // behind another bank's card.
+  const [chosenId, setChosenId] = useState(null);
+  const [items, setItems] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+
+  // Bumped when an alert, the assistant or an edit changes something.
   const [version, setVersion] = useState(0);
+  const reload = () => setVersion((v) => v + 1);
   useEffect(() => {
-    const reload = () => setVersion((v) => v + 1);
     window.addEventListener("kobopath:transactions-changed", reload);
     return () => window.removeEventListener("kobopath:transactions-changed", reload);
   }, []);
 
-  // Loaded separately so a problem here never blanks the whole dashboard.
   useEffect(() => {
+    const now = new Date();
     let cancelled = false;
+    Promise.all([
+      api.get("/reports/summary", { params: { month: now.getMonth() + 1, year: now.getFullYear() } }),
+      api.get("/accounts"),
+    ])
+      .then(([summaryRes, accountsRes]) => {
+        if (cancelled) return;
+        setSummary(summaryRes.data);
+        setAccounts(accountsRes.data);
+        setError("");
+      })
+      .catch(() => !cancelled && setError("We couldn’t load your dashboard. Check your connection and try again."));
+
+    // Extras: a problem here never blanks the page.
     api
       .get("/recurring")
-      .then((res) => {
-        if (cancelled) return;
-        const items = res.data.items;
-        setUpcoming({ any: items.length > 0, soon: items.filter((i) => i.daysUntil <= 14).slice(0, 4) });
-      })
+      .then((res) => !cancelled && setUpcoming(res.data.items.filter((i) => i.daysUntil <= 14).slice(0, 3)))
+      .catch(() => {});
+    api
+      .get("/alerts/new", { params: { since: new Date(Date.now() - DAY).toISOString() } })
+      .then((res) => !cancelled && setLastAlert(res.data.items[0] || null))
       .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [version]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
   useEffect(() => {
-    const now = new Date();
-    const month = now.getMonth() + 1;
-    const year = now.getFullYear();
     let cancelled = false;
-
-    Promise.all([
-      api.get("/reports/summary", { params: { month, year } }),
-      api.get("/reports/by-category", { params: { month, year, type: "EXPENSE" } }),
-      api.get("/reports/trend", { params: { year } }),
-      api.get("/transactions", { params: { page: 1, pageSize: 5 } }),
-      api.get("/accounts"),
-    ])
-      .then(([summaryRes, categoryRes, trendRes, recentRes, accountsRes]) => {
-        if (cancelled) return;
-        setSummary(summaryRes.data);
-        setAccounts(accountsRes.data);
-        setByCategory(categoryRes.data.items);
-        setTrend(
-          trendRes.data.items.filter(notInFuture(year)).map((m) => ({
-            name: MONTH_NAMES[m.month - 1].slice(0, 3),
-            Income: m.income,
-            Expenses: m.expenses,
-          }))
-        );
-        setRecent(recentRes.data.items);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setError("We couldn’t load your dashboard. Check your connection and try again.");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
+    api
+      .get("/transactions", { params: { page: 1, pageSize: 5, ...(chosenId ? { accountId: chosenId } : {}) } })
+      .then((res) => !cancelled && setItems(res.data.items))
+      .catch(() => !cancelled && setItems((now) => now || []));
     return () => {
       cancelled = true;
     };
-  }, [version]);
+  }, [chosenId, version]);
 
-  const currency = user?.currency || "NGN";
-  const totalSpent = byCategory.reduce((sum, c) => sum + c.total, 0);
-  const topCategory = byCategory[0]?.category || "";
-  const year = new Date().getFullYear();
-
-  // Once accounts exist, their balances are the truest "total balance".
-  const hasAccounts = Boolean(accounts?.items?.length);
-  const totalBalance = hasAccounts ? accounts.totalBalance : summary?.totalBalance;
   const activeAccounts = (accounts?.items || []).filter((a) => !a.archived);
-  const [chosen, choose] = useChosenAccount(activeAccounts);
-
-  // Shimmer only while the first load is in flight — a failed load shows a dash.
-  const statsLoading = loading && !summary;
-  const statClass = `stat-card-value${statsLoading ? " skeleton" : ""}`;
-  const statValue = (amount) => {
-    if (summary) return formatMoney(amount, currency);
-    return statsLoading ? "₦0,000.00" : "—";
-  };
-
-  const pieLabel = byCategory.length
-    ? `Spending by category: ${byCategory
-        .map((c) => `${c.category} ${formatMoney(c.total, currency)}`)
-        .join(", ")}`
-    : "No expenses recorded this month";
+  const month = new URLSearchParams(monthRange(new Date().getMonth() + 1, new Date().getFullYear())).toString();
+  const chosen = activeAccounts.find((a) => a.id === chosenId) || null;
 
   return (
-    <div>
+    <div className="home">
       <header className="dash-hello">
         <span>{greeting()}</span>
         <h1>{String(user?.name || "").split(/\s+/)[0] || "Welcome"}</h1>
@@ -140,194 +97,119 @@ function Dashboard() {
 
       <Banner>{error}</Banner>
 
-      <AccountStrip accounts={activeAccounts} currentId={chosen?.id} onChoose={choose} currency={currency} />
-
-      <SafeToSpend key={version} currency={currency} savings={summary?.savingsTotal} />
-
-      <AccountFocus account={chosen} currency={currency} version={version} />
-
-      <h2 className="dash-section-title">This month</h2>
-
-      <div className="stat-cards">
-        <div className="stat-card-lg">
-          <span className="stat-card-icon">
-            <IconWallet />
-          </span>
-          <span className="stat-card-label">
-            {hasAccounts ? (
-              <Link className="stat-link" to="/net-worth">
-                Net worth →
-              </Link>
-            ) : (
-              "Total Balance"
-            )}
-          </span>
-          <span className={statClass}>{statValue(totalBalance)}</span>
-        </div>
-        <div className="stat-card-lg stat-positive">
-          <span className="stat-card-icon">
-            <IconArrowUp />
-          </span>
-          <span className="stat-card-label">Income (this month)</span>
-          <span className={statClass}>{statValue(summary?.income)}</span>
-        </div>
-        <div className="stat-card-lg stat-negative">
-          <span className="stat-card-icon">
-            <IconArrowDown />
-          </span>
-          <span className="stat-card-label">Expenses (this month)</span>
-          <span className={statClass}>{statValue(summary?.expenses)}</span>
-        </div>
-        <div className="stat-card-lg stat-savings">
-          <span className="stat-card-icon">
-            <IconPiggyBank />
-          </span>
-          <span className="stat-card-label">Total Savings</span>
-          <span className={statClass}>{statValue(summary?.savingsTotal)}</span>
-        </div>
-      </div>
-
-      <div className="dashboard-grid">
-        <div className="panel">
-          <h2>Spending by Category</h2>
-          {byCategory.length === 0 ? (
-            <p className="empty-state">
-              No expenses recorded this month yet.
-              <Link className="btn btn-primary" to="/transactions">
-                + Add a transaction
-              </Link>
-            </p>
-          ) : (
-            /* Recharts stamps role="img" on every slice without a name, so the
-               graphic is hidden and the labelled wrapper carries the summary. */
-            <div role="img" aria-label={pieLabel}>
-              <div aria-hidden="true">
-                <ResponsiveContainer width="100%" height={280}>
-                  <PieChart>
-                    <Pie
-                      data={byCategory}
-                      dataKey="total"
-                      nameKey="category"
-                      innerRadius={60}
-                      outerRadius={100}
-                      paddingAngle={2}
-                      rootTabIndex={-1}
-                    >
-                      {byCategory.map((entry, i) => (
-                        <Cell key={i} fill={colorOf(entry.category) || COLORS[i % COLORS.length]} />
-                      ))}
-                      <Label
-                        position="center"
-                        content={({ viewBox }) => {
-                          const { cx, cy } = viewBox;
-                          return (
-                            <text x={cx} y={cy} textAnchor="middle">
-                              <tspan
-                                x={cx}
-                                dy="-0.2em"
-                                fontSize="20"
-                                fontWeight="700"
-                                fill="var(--text-h)"
-                              >
-                                {formatMoney(totalSpent, currency)}
-                              </tspan>
-                              <tspan x={cx} dy="1.5em" fontSize="12" fill="var(--text)">
-                                {topCategory}
-                              </tspan>
-                            </text>
-                          );
-                        }}
-                      />
-                    </Pie>
-                    <Tooltip
-                      formatter={(value) => formatMoney(value, currency)}
-                      itemStyle={{ color: "var(--text-h)" }}
-                    />
-                    <Legend />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="panel">
-          <h2>Income vs Expenses ({year})</h2>
-          <div role="img" aria-label={`Income and expenses by month for ${year}`}>
-            <ResponsiveContainer width="100%" height={280}>
-              <AreaChart data={trend}>
-                <defs>
-                  <linearGradient id="incomeGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#22c55e" stopOpacity={0.45} />
-                    <stop offset="100%" stopColor="#22c55e" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="expensesGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#ef4444" stopOpacity={0.45} />
-                    <stop offset="100%" stopColor="#ef4444" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="name" stroke="var(--text)" fontSize={12} />
-                <YAxis
-                  stroke="var(--text)"
-                  fontSize={12}
-                  width={72}
-                  tickFormatter={(value) => formatCompact(value, currency)}
-                />
-                <Tooltip formatter={(value) => formatMoney(value, currency)} />
-                <Legend />
-                <Area
-                  type="monotone"
-                  dataKey="Income"
-                  stroke="#22c55e"
-                  fill="url(#incomeGradient)"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="Expenses"
-                  stroke="#ef4444"
-                  fill="url(#expensesGradient)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+      {accounts ? (
+        <AccountStrip accounts={activeAccounts} total={accounts.totalBalance} currentId={chosen?.id ?? null} onChoose={setChosenId} currency={currency} />
+      ) : (
+        !error && (
+          <div className="acct-strip" aria-hidden="true">
+            <span className="acct-card skeleton acct-skeleton" />
+            <span className="acct-card skeleton acct-skeleton" />
           </div>
-        </div>
-      </div>
-
-      {upcoming?.any && (
-        <div className="panel" style={{ marginTop: 24 }}>
-          <div className="panel-head">
-            <h2>Coming up</h2>
-            <Link className="link-arrow" to="/recurring">
-              All recurring →
-            </Link>
-          </div>
-          {upcoming.soon.length === 0 ? (
-            <p className="muted-note">Nothing due in the next two weeks.</p>
-          ) : (
-            <ul className="activity-list">
-              {upcoming.soon.map((item) => (
-                <li className="activity-item" key={item.id}>
-                  <span className={`activity-icon ${item.type === "INCOME" ? "income" : "expense"}`}>
-                    <IconRepeat width={16} height={16} />
-                  </span>
-                  <div className="activity-desc">
-                    <strong>{item.name}</strong>
-                    <span className={item.overdue ? "recurring-late" : ""}>
-                      {dueLabel(item.daysUntil)} · {item.cadenceLabel}
-                    </span>
-                  </div>
-                  <span className={item.type === "INCOME" ? "amount-positive" : "amount-negative"}>
-                    {item.type === "INCOME" ? "+" : "-"}
-                    {formatMoney(item.amount, currency)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        )
       )}
 
+      <div className="home-grid">
+        <div>
+          <SafeToSpend key={version} currency={currency} savings={summary?.savingsTotal} />
+
+          <div className="list-head">
+            <h2>{chosen ? chosen.name : "Latest"}</h2>
+            <Link to={chosen ? `/transactions?account=${chosen.id}` : "/transactions"}>See all ›</Link>
+          </div>
+          {!chosen && lastAlert && (
+            <p className="read-note">
+              <span className="live-dot" aria-hidden="true" />
+              Added from {alertFrom(lastAlert)} {ago(lastAlert.createdAt)}
+            </p>
+          )}
+          <ul className="list-group tx-list">
+            {items === null ? (
+              [0, 1, 2].map((i) => (
+                <li className="list-row" key={i} aria-hidden="true">
+                  <span className="skeleton" style={{ width: "100%", height: 40 }} />
+                </li>
+              ))
+            ) : items.length === 0 ? (
+              <li className="list-empty">
+                {chosen ? `Nothing in ${chosen.name} yet. ` : "No payments yet. "}
+                <Link to="/alerts">Turn on bank alerts</Link> or <Link to="/import">import a statement</Link>.
+              </li>
+            ) : (
+              items.map((t) => <TxRow key={t.id} t={t} currency={currency} onOpen={setEditing} onDelete={setDeleting} showDate />)
+            )}
+          </ul>
+          {chosen && (
+            <Link to={`/accounts?open=${chosen.id}`} className="list-group list-row home-account">
+              <span className="list-icon">
+                <IconBank />
+              </span>
+              <span className="list-text">
+                <strong>{chosen.name} details</strong>
+                <span>Edit, transfer or archive</span>
+              </span>
+              <span className="list-chev" aria-hidden="true">›</span>
+            </Link>
+          )}
+        </div>
+
+        <div>
+          <div className="list-head">
+            <h2>This month</h2>
+            <Link to="/reports">Report ›</Link>
+          </div>
+          <div className="duo">
+            <Link to={`/transactions?type=INCOME&${month}`} className="duo-tile">
+              <span>Money in</span>
+              <strong className="is-in">{summary ? <Money amount={summary.income} currency={currency} /> : "—"}</strong>
+            </Link>
+            <Link to={`/transactions?type=EXPENSE&${month}`} className="duo-tile">
+              <span>Money out</span>
+              <strong>{summary ? <Money amount={summary.expenses} currency={currency} /> : "—"}</strong>
+            </Link>
+          </div>
+
+          {upcoming.length > 0 && (
+            <>
+              <div className="list-head">
+                <h2>Coming up</h2>
+                <Link to="/recurring">All bills ›</Link>
+              </div>
+              <ul className="list-group">
+                {upcoming.map((item) => (
+                  <li key={item.id} className="list-row is-static">
+                    <span className="list-icon">
+                      <IconRepeat />
+                    </span>
+                    <span className="list-text">
+                      <strong>{item.name}</strong>
+                      <span className={item.overdue ? "recurring-late" : ""}>
+                        {dueLabel(item.daysUntil)} · {item.cadenceLabel}
+                      </span>
+                    </span>
+                    <span className={`list-amount${item.type === "INCOME" ? " is-in" : ""}`}>
+                      <Money amount={item.amount} currency={currency} sign={item.type === "INCOME" ? "+" : "−"} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      </div>
+
+      {editing && (
+        <TxEditor tx={editing} accounts={activeAccounts} currency={currency} onClose={() => setEditing(null)} onSaved={reload} />
+      )}
+      {deleting && (
+        <TxDelete
+          tx={deleting}
+          onCancel={() => setDeleting(null)}
+          onDeleted={() => {
+            setDeleting(null);
+            reload();
+          }}
+        />
+      )}
     </div>
   );
 }

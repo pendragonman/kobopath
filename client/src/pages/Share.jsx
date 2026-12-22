@@ -91,7 +91,7 @@ function Share() {
                 {state.undoing ? "Undoing…" : "Undo"}
               </button>
             </div>
-            {state.undoFailed && <p className="share-note">Couldn’t undo. You can delete it in Transactions.</p>}
+            {state.undoFailed && <p className="share-note">Couldn’t undo. You can delete it in Activity.</p>}
           </>
         )}
 

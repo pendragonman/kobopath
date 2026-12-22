@@ -1,12 +1,26 @@
 import { useEffect, useState } from "react";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
-import { formatMoney } from "../format";
+import { dayKey, formatMoney } from "../format";
 import Banner from "../components/Banner";
 import HomeCurrencyTag from "../components/HomeCurrencyTag";
 import Modal from "../components/Modal";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useToast } from "../components/Toast";
+import Money from "../components/Money";
+import { Bar, PlanTabs, ScreenHead } from "../components/Screen";
+import { IconPlus } from "../components/icons";
+
+const IDEAS = ["Emergency fund", "Next rent", "New laptop", "School fees", "Travel home"];
+
+// How much a month gets there by the target date.
+function pace(target, current, date) {
+  const now = new Date();
+  const end = new Date(`${dayKey(date)}T12:00:00`);
+  if (end < now) return { late: true };
+  const months = Math.max(1, (end.getFullYear() - now.getFullYear()) * 12 + end.getMonth() - now.getMonth());
+  return { monthly: Math.ceil((target - current) / months) };
+}
 
 const emptyForm = { name: "", targetAmount: "", targetDate: "" };
 
@@ -24,8 +38,9 @@ function Goals() {
   const [saving, setSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
-  const [contributeAmounts, setContributeAmounts] = useState({});
-  const [contributingId, setContributingId] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [adding, setAdding] = useState(null); // the goal money is going into
+  const [amount, setAmount] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -57,15 +72,13 @@ function Goals() {
     setFormError("");
     setSaving(true);
     try {
-      await api.post("/goals", {
-        name: form.name,
-        targetAmount: parseFloat(form.targetAmount),
-        targetDate: form.targetDate || null,
-      });
+      const payload = { name: form.name.trim(), targetAmount: parseFloat(form.targetAmount), targetDate: form.targetDate || null };
+      if (editingId) await api.put(`/goals/${editingId}`, payload);
+      else await api.post("/goals", payload);
       setShowForm(false);
       setForm(emptyForm);
       setReloadKey((k) => k + 1);
-      notify("Goal created");
+      notify(editingId ? "Goal updated" : "Goal created");
     } catch (err) {
       setFormError(err.response?.data?.error || "Something went wrong");
     } finally {
@@ -87,125 +100,158 @@ function Goals() {
     }
   }
 
-  async function handleContribute(e, id) {
+  async function handleContribute(e) {
     e.preventDefault();
-    const amount = parseFloat(contributeAmounts[id]);
-    if (!amount || amount <= 0) {
-      notify("Enter an amount greater than zero", "error");
-      return;
-    }
-
-    setContributingId(id);
+    setFormError("");
+    setSaving(true);
     try {
-      await api.post(`/goals/${id}/contribute`, { amount });
-      setContributeAmounts((c) => ({ ...c, [id]: "" }));
+      await api.post(`/goals/${adding.id}/contribute`, { amount: parseFloat(amount) });
+      setAdding(null);
       setReloadKey((k) => k + 1);
-      notify("Funds added");
+      notify(`Added to ${adding.name}`);
     } catch (err) {
-      notify(err.response?.data?.error || "Could not add funds", "error");
+      setFormError(err.response?.data?.error || "Couldn’t add that. Try again.");
     } finally {
-      setContributingId(null);
+      setSaving(false);
     }
   }
 
+  function openCreate(name = "") {
+    setEditingId(null);
+    setForm({ ...emptyForm, name });
+    setFormError("");
+    setShowForm(true);
+  }
+
+  function openEdit(g) {
+    setEditingId(g.id);
+    setForm({ name: g.name, targetAmount: String(Number(g.targetAmount)), targetDate: g.targetDate ? dayKey(g.targetDate) : "" });
+    setFormError("");
+    setShowForm(true);
+  }
+
+  const saved = items.reduce((sum, g) => sum + Number(g.currentAmount), 0);
+  const wanted = items.reduce((sum, g) => sum + Number(g.targetAmount), 0);
+
   return (
-    <div>
-      <div className="page-header">
-        <h1 className="page-title">Savings Goals</h1>
-        <button className="btn btn-primary" onClick={() => setShowForm(true)}>
-          + Add goal
-        </button>
-      </div>
+    <div className="screen">
+      <ScreenHead title="Plan" actions={[{ label: "Add a goal", Icon: IconPlus, onClick: () => openCreate(), main: true }]} />
+      <PlanTabs />
 
       <Banner>{error}</Banner>
 
-      {/* Keeps the heading outline h1 → h2 → h3 (the cards use h3). */}
-      <h2 className="sr-only">Savings goals</h2>
+      {items.length > 0 && (
+        <section className="hero-card">
+          <span>Saved towards your goals</span>
+          <strong className="hero-figure">
+            <Money amount={saved} currency={currency} />
+          </strong>
+          <Bar pct={wanted ? (saved / wanted) * 100 : 0} />
+          <span>of {formatMoney(wanted, currency)}</span>
+        </section>
+      )}
 
-      <div className="goals-grid">
-        {items.map((g) => {
-          const target = Number(g.targetAmount);
-          const current = Number(g.currentAmount);
-          const rawPct = target > 0 ? (current / target) * 100 : 0;
-          const pct = Math.round(rawPct);
-          const complete = current >= target && target > 0;
-          return (
-            <div className="panel goal-card" key={g.id}>
-              <div className="budget-card-header">
-                <h3>{g.name}</h3>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  {complete && <span className="badge badge-success">Complete</span>}
-                  <button className="link-btn" onClick={() => setPendingDelete(g.id)}>
-                    Remove
-                  </button>
-                </div>
-              </div>
-
-              <p className="budget-amounts">
-                {formatMoney(current, currency)} of {formatMoney(target, currency)}
-              </p>
-
-              <div className="proficiency-track">
-                <div className="goal-fill" style={{ width: `${Math.min(100, rawPct)}%` }}></div>
-              </div>
-              <div className="progress-meta">
-                <span>{pct}% saved</span>
-                <span>
-                  {complete
-                    ? "Goal reached"
-                    : `${formatMoney(target - current, currency)} to go`}
-                </span>
-              </div>
-
-              {g.targetDate && (
-                <p className="muted" style={{ marginTop: 8 }}>
-                  Target date: {g.targetDate.slice(0, 10)}
-                </p>
-              )}
-
-              <form className="goal-contribute" onSubmit={(e) => handleContribute(e, g.id)}>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  aria-label={`Amount to add to ${g.name}`}
-                  placeholder="Amount"
-                  value={contributeAmounts[g.id] || ""}
-                  onChange={(e) =>
-                    setContributeAmounts((c) => ({ ...c, [g.id]: e.target.value }))
-                  }
-                />
-                <button
-                  type="submit"
-                  className="btn btn-secondary"
-                  disabled={contributingId === g.id}
-                >
-                  {contributingId === g.id ? "Adding…" : "Add funds"}
+      {items.length > 0 && (
+        <ul className="list-group" aria-label="Goals">
+          {items.map((g) => {
+            const target = Number(g.targetAmount);
+            const current = Number(g.currentAmount);
+            const pct = target > 0 ? (current / target) * 100 : 0;
+            const complete = target > 0 && current >= target;
+            const plan = g.targetDate && !complete ? pace(target, current, g.targetDate) : null;
+            const by = g.targetDate
+              ? new Date(`${dayKey(g.targetDate)}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+              : "";
+            return (
+              <li key={g.id} className="meter-row">
+                <button type="button" className="meter-main" onClick={() => openEdit(g)} aria-label={`Change ${g.name}`}>
+                  <span className="meter-top">
+                    <strong>{g.name}</strong>
+                    <span>{Math.round(pct)}%</span>
+                  </span>
+                  <Bar pct={pct} tone="goal" />
+                  <span className="meter-note">
+                    {formatMoney(current, currency)} of {formatMoney(target, currency)}
+                  </span>
+                  {complete ? (
+                    <span className="meter-done">You got there. Well done!</span>
+                  ) : plan?.late ? (
+                    <span className="meter-over">The date you set, {by}, has passed</span>
+                  ) : plan ? (
+                    <span className="meter-note">
+                      {formatMoney(plan.monthly, currency)} a month gets you there by {by}
+                    </span>
+                  ) : null}
                 </button>
-              </form>
-            </div>
-          );
-        })}
-      </div>
+                {!complete && (
+                  <span className="meter-steps">
+                    <button
+                      type="button"
+                      className="chip"
+                      onClick={() => {
+                        setAdding(g);
+                        setAmount(plan?.monthly ? String(plan.monthly) : "");
+                        setFormError("");
+                      }}
+                    >
+                      Add money
+                    </button>
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
-      {items.length === 0 && (
-        <div className="empty-state">
-          {loading
-            ? "Loading your goals…"
-            : error
-              ? "Goals unavailable."
-              : "No savings goals yet — start with something small."}
-          {!loading && !error && (
-            <button className="btn btn-primary" onClick={() => setShowForm(true)}>
-              + Add your first goal
+      {items.length === 0 && !error && (
+        loading ? (
+          <div className="hero-card skeleton" aria-hidden="true" style={{ height: 130 }} />
+        ) : (
+          <div className="empty-card">
+            <strong>What are you saving for?</strong>
+            <p>Name it, say how much, and KoboPath works out how much to put aside each month.</p>
+            <div className="chip-row is-wrap">
+              {IDEAS.map((idea) => (
+                <button key={idea} type="button" className="chip" onClick={() => openCreate(idea)}>
+                  {idea}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="btn btn-primary" onClick={() => openCreate()}>
+              Something else
             </button>
-          )}
-        </div>
+          </div>
+        )
+      )}
+
+      {adding && (
+        <Modal title={`Add to ${adding.name}`} onClose={() => setAdding(null)} sheet>
+          <form className="modal-form" onSubmit={handleContribute}>
+            {formError && (
+              <div className="banner banner-error" role="alert">
+                {formError}
+              </div>
+            )}
+            <label>
+              <span>
+                Amount
+                <HomeCurrencyTag />
+              </span>
+              <input type="number" inputMode="decimal" step="0.01" min="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} />
+            </label>
+            <p className="muted">This keeps count of what you’ve set aside. It doesn’t move money in your bank.</p>
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? "Adding…" : "Add money"}
+            </button>
+          </form>
+        </Modal>
       )}
 
       {showForm && (
         <Modal
-          title="Add savings goal"
+          title={editingId ? "Change goal" : "Add a goal"}
+          sheet
           onClose={() => {
             setShowForm(false);
             setFormError("");
@@ -222,7 +268,6 @@ function Goals() {
               Name
               <input
                 required
-                autoFocus
                 placeholder='e.g. "Save for a laptop"'
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
@@ -254,14 +299,19 @@ function Goals() {
             </label>
 
             <div className="modal-actions">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setShowForm(false)}
-                disabled={saving}
-              >
-                Cancel
-              </button>
+              {editingId && (
+                <button
+                  type="button"
+                  className="btn btn-danger-outline"
+                  disabled={saving}
+                  onClick={() => {
+                    setShowForm(false);
+                    setPendingDelete(editingId);
+                  }}
+                >
+                  Remove
+                </button>
+              )}
               <button type="submit" className="btn btn-primary" disabled={saving}>
                 {saving ? "Saving…" : "Save goal"}
               </button>
