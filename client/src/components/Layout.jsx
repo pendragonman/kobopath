@@ -11,6 +11,7 @@ import CurrencyGate from "./CurrencyGate";
 import { InsightsProvider } from "../context/InsightsContext";
 import { InsightsBell, InsightsSheet } from "./InsightsUI";
 import BottomNav from "./BottomNav";
+import { useLiveAlerts } from "../liveAlerts";
 import {
   IconOverview,
   IconWallet,
@@ -64,6 +65,7 @@ function Layout() {
   const location = useLocation();
   const [open, setOpen] = useState(false);
   useFreshStart();
+  useLiveAlerts(user);
 
   // Someone shared a bank SMS while logged out: finish adding it after login.
   useEffect(() => {

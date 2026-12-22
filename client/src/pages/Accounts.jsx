@@ -89,6 +89,13 @@ function Accounts() {
     };
   }, [reloadKey]);
 
+  // A bank alert or the assistant changed something: refresh the balances.
+  useEffect(() => {
+    const reload = () => setReloadKey((key) => key + 1);
+    window.addEventListener("kobopath:transactions-changed", reload);
+    return () => window.removeEventListener("kobopath:transactions-changed", reload);
+  }, []);
+
   const accounts = data.items;
   const activeAccounts = accounts.filter((a) => !a.archived);
 

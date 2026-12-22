@@ -274,6 +274,8 @@ function Alerts() {
 
   useEffect(() => {
     load();
+    window.addEventListener("kobopath:transactions-changed", load);
+    return () => window.removeEventListener("kobopath:transactions-changed", load);
   }, [load]);
 
   // Refresh with visible feedback, so a tap always shows something happened.
