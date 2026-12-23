@@ -50,6 +50,7 @@
 }
 .hero-card.is-over { background: linear-gradient(150deg, #7c3a12, #3b1a0a); color: #f3dccb; }
 .hero-card strong { color: #fff; }
+.hero-card .hero-link { color: #fff; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .hero-card.skeleton { display: block; }
 .hero-figure { font-size: clamp(30px, 9vw, 40px); font-weight: 800; line-height: 1.15; letter-spacing: -0.03em; overflow-wrap: anywhere; }
 .debt-totals { flex-flow: row wrap; gap: 12px 24px; }
