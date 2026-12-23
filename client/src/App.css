@@ -4260,6 +4260,7 @@ tr.is-selected td { background: var(--accent-bg); }
 .acct-card.is-on .acct-card-value { color: #fff; }
 .acct-card.is-on .money-kobo { color: #5eead4; opacity: 0.9; }
 .acct-card-value.is-neg { color: var(--danger); }
+.acct-card-owe { font-size: 12px; }
 .acct-add { flex: 0 0 76px; align-items: center; justify-content: center; gap: 8px; color: var(--accent); border-style: dashed; }
 .acct-strip > .acct-add:only-child { flex: 1; flex-direction: row; padding: 22px; }
 .acct-add-plus { font-size: 22px; font-weight: 700; }

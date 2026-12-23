@@ -98,7 +98,7 @@ function Dashboard() {
       <Banner>{error}</Banner>
 
       {accounts ? (
-        <AccountStrip accounts={activeAccounts} total={accounts.totalBalance} currentId={chosen?.id ?? null} onChoose={setChosenId} currency={currency} />
+        <AccountStrip accounts={activeAccounts} currentId={chosen?.id ?? null} onChoose={setChosenId} currency={currency} />
       ) : (
         !error && (
           <div className="acct-strip" aria-hidden="true">

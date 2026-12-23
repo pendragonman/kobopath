@@ -27,11 +27,33 @@ function shown(amount, currency) {
 export function formatMoney(amount, currency = "NGN") {
   const [converted, code] = shown(amount, currency);
   const symbol = SYMBOLS[code] || code + " ";
-  const value = converted.toLocaleString(undefined, {
+  const value = Math.abs(converted).toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  return `${symbol}${value}`;
+  // Minus goes before the symbol: −₦1,500.00, not ₦-1,500.00. Amounts that
+  // round to zero have no minus.
+  const sign = Number(converted.toFixed(2)) < 0 ? "−" : "";
+  return `${sign}${symbol}${value}`;
+}
+
+// The same without ".00" on whole amounts, for small print.
+export function formatMoneyShort(amount, currency) {
+  return formatMoney(amount, currency).replace(/[.,]00$/, "");
+}
+
+// What the accounts hold and what is owed on loans and cards, kept apart so a
+// loan doesn't make someone's money look negative. A bank or wallet below zero
+// still lowers `have`: that usually means its starting balance isn't set, not
+// that the person owes money. Net worth is where the two are subtracted.
+export function haveAndOwe(accounts) {
+  let have = 0;
+  let owe = 0;
+  for (const { type, balance } of accounts) {
+    if (balance < 0 && (type === "LOAN" || type === "CARD")) owe -= balance;
+    else have += balance;
+  }
+  return { have, owe };
 }
 
 // Short form for chart axes: ₦1.2M, ₦450.0K, ₦900

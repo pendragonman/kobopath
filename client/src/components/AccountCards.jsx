@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import Money from "./Money";
 import { IconBank, IconPlus } from "./icons";
+import { formatMoneyShort, haveAndOwe } from "../format";
 
 // The account cards at the top of Home, and the colours banks are shown in.
 
@@ -32,7 +33,7 @@ export function accountColour(name = "") {
 
 export const TYPE_LABEL = { CASH: "Cash", BANK: "Bank", WALLET: "Wallet", SAVINGS: "Savings", INVESTMENT: "Investment", CARD: "Card", LOAN: "Loan" };
 
-function Card({ on, name, label, amount, logo, colour, currency, onClick }) {
+function Card({ on, name, label, amount, owe = 0, logo, colour, currency, onClick }) {
   return (
     <button
       type="button"
@@ -50,12 +51,13 @@ function Card({ on, name, label, amount, logo, colour, currency, onClick }) {
       <span className={`acct-card-value${amount < 0 ? " is-neg" : ""}`}>
         <Money amount={amount} currency={currency} />
       </span>
+      {owe > 0 && <span className="acct-card-owe">You owe {formatMoneyShort(owe, currency)}</span>}
     </button>
   );
 }
 
 // currentId null means "All accounts".
-export function AccountStrip({ accounts, total, currentId, onChoose, currency }) {
+export function AccountStrip({ accounts, currentId, onChoose, currency }) {
   if (!accounts.length) {
     return (
       <div className="acct-strip">
@@ -66,13 +68,15 @@ export function AccountStrip({ accounts, total, currentId, onChoose, currency })
       </div>
     );
   }
+  const { have, owe } = haveAndOwe(accounts);
   return (
     <div className="acct-strip" role="group" aria-label="Your accounts">
       <Card
         on={currentId === null}
         name="All accounts"
         label={`${accounts.length} account${accounts.length === 1 ? "" : "s"}`}
-        amount={total}
+        amount={have}
+        owe={owe}
         logo={<IconBank width={15} height={15} />}
         colour="#0d9488"
         currency={currency}

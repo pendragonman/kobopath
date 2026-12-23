@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import api from "../api";
 import { useAuth } from "../context/AuthContext";
-import { formatMoney, todayKey } from "../format";
+import { formatMoney, formatMoneyShort, haveAndOwe, todayKey } from "../format";
 import { flyCard, lessMotion } from "../motion";
 import Banner from "../components/Banner";
 import HomeCurrencyTag from "../components/HomeCurrencyTag";
@@ -187,7 +187,7 @@ function Accounts() {
   const { notify } = useToast();
   const currency = user?.currency || "NGN";
 
-  const [data, setData] = useState({ items: [], totalBalance: 0, unassignedCount: 0 });
+  const [data, setData] = useState({ items: [], unassignedCount: 0 });
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
@@ -252,6 +252,7 @@ function Accounts() {
 
   const accounts = data.items;
   const activeAccounts = accounts.filter((a) => !a.archived);
+  const { have, owe } = haveAndOwe(activeAccounts);
 
   // Put every unlinked transaction into an existing account.
   async function claimInto() {
@@ -415,8 +416,9 @@ function Accounts() {
         <div className="acct-total">
           <span>Everything you have</span>
           <strong>
-            <MoneyCount amount={data.totalBalance} currency={currency} />
+            <MoneyCount amount={have} currency={currency} />
           </strong>
+          {owe > 0 && <span className="acct-total-owe">You owe {formatMoneyShort(owe, currency)}</span>}
         </div>
       )}
 
