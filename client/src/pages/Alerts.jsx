@@ -79,6 +79,14 @@ function Status({ data, last }) {
               ? "Copy a bank SMS and paste it below, or forward your bank’s emails, and KoboPath records the payment."
               : "Connect your Android phone once. After that, every debit and credit is added by itself. OTPs and personal messages never leave your phone."}
         </span>
+        {data.demo && !isIOS() && (
+          <span>
+            On your own account, the free Android app adds them by itself.{" "}
+            <a className="hero-link" href={APK_URL}>
+              Download for Android
+            </a>
+          </span>
+        )}
         {device?.disconnectedAt && <span>Your phone was disconnected {ago(device.disconnectedAt)}.</span>}
       </section>
     );

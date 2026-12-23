@@ -112,7 +112,9 @@ function useCountUp(target, start, reduced, duration = 1400) {
     let frame;
     const began = performance.now();
     const tick = (now) => {
-      const progress = Math.min(1, (now - began) / duration);
+      // A frame's timestamp can be a little before `began` (after a heavy
+      // render, such as leaving the demo); clamp so the count never goes negative.
+      const progress = Math.min(1, Math.max(0, (now - began) / duration));
       const eased = 1 - Math.pow(1 - progress, 3);
       setValue(Math.round(target * eased));
       if (progress < 1) frame = requestAnimationFrame(tick);
